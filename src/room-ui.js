@@ -4,7 +4,7 @@
 // fazına göre ekranı çizer ve host eylemlerini gönderir. Kimlik sekme başına (sessionStorage)
 // saklanır: sayfa yenilenirse aynı oyuncu olarak devam edilir, yeni sekme temiz başlar.
 
-import { tierOf, metersText } from "./core.js";
+import { tierOf, metersText } from "./core.js?v=5";
 
 // Oda API'si: site kendi sunucusundaysa aynı köken, statik barındırmadaysa uzak sunucu.
 const REMOTE_BASE = "https://aykiri-7zu1.onrender.com";
@@ -133,25 +133,33 @@ export async function open(codeFromUrl = "") {
   $("rooms").hidden = false;
   hooks.onEnter();
 
-  const saved = store.read();
-  if (saved && (!codeFromUrl || saved.code === codeFromUrl)) {
-    socket = saved;
-    let ok = false;
-    try {
-      ok = await tryResume();
-    } catch {
-      ok = false;
-    }
-    if (ok) return;
-  }
   socket = null;
   snap = null;
   renderEntry(codeFromUrl);
   startClock();
+
+  // Kaldığı oda varsa arkada denenir; bu sırada kullanıcı formu görür ve kullanabilir.
+  const saved = store.read();
+  if (!saved || (codeFromUrl && saved.code !== codeFromUrl)) return;
+  const seq = ++resumeSeq;
+  socket = saved;
+  let ok = false;
+  try {
+    ok = await tryResume();
+  } catch {
+    ok = false;
+  }
+  if (seq !== resumeSeq) return;
+  if (!ok && $("roomBody").contains($("rCreate"))) {
+    socket = null;
+    snap = null;
+    renderEntry(codeFromUrl);
+  }
 }
 
 export function close(sendLeave = true) {
   stopPolling();
+  stopWake();
   stopClock();
   const old = socket;
   socket = null;
@@ -325,7 +333,7 @@ async function probeRooms() {
   if (await healthOk("", 3000)) {
     apiBase = "";
     roomsReady = true;
-  } else if (await healthOk(REMOTE_BASE, 45000)) {
+  } else if (await healthOk(REMOTE_BASE, 20000)) {
     apiBase = REMOTE_BASE;
     roomsReady = true;
   } else {
@@ -336,23 +344,31 @@ async function probeRooms() {
 
 export const roomsAvailable = probeRooms;
 
+/** Başarısız denemeden sonra yeniden bakar (sunucu uykudan uyanmış olabilir). */
+export async function retryRooms() {
+  roomsReady = null;
+  apiBase = "";
+  return probeRooms();
+}
+
 function renderEntry(code = "") {
   const wait = roomsReady === null;
+  const wake = roomsReady !== true;
   $("roomBody").innerHTML = `
     <p class="eyebrow">arkadaşlarla</p>
     <h2 class="rtitle">Oda kur ya da koda katıl</h2>
     <p class="note">Aynı 5 soru, aynı süre. Aynı cevabı verenler puanı paylaşır:
       kimseyle aynı şeyi söylemezsen 20 metre senin.</p>
-    ${roomsReady === false ? `<p class="msg bad">Odalar şu an kapalı: sunucuya ulaşılamadı.
-      Tek kişilik oyun çalışıyor.</p>` : ""}
-    ${roomsReady === null ? `<p class="note waking">Oda sunucusuna bağlanılıyor…</p>` : ""}
+    ${roomsReady === false ? `<p class="msg bad">Oda sunucusuna şu an ulaşılamıyor. Yeniden deniyorum…
+      Tek kişilik oyun bu arada çalışıyor.</p>` : ""}
+    ${roomsReady === null && wake ? `<p class="note waking">Oda sunucusuna bağlanılıyor…</p>` : ""}
     <label class="field"><span>Adın</span>
       <input id="rName" maxlength="14" placeholder="Örn. Deniz" autocomplete="nickname" spellcheck="false">
     </label>
-    <div class="actions"><button id="rCreate" class="btn primary" type="button"${wait ? " disabled" : ""}>Oda kur</button></div>
+    <div class="actions"><button id="rCreate" class="btn primary" type="button">Oda kur</button></div>
     <div class="join-row">
       <input id="rCode" class="code-input" maxlength="5" placeholder="KOD" aria-label="Oda kodu" autocapitalize="characters" spellcheck="false" value="${esc(code)}">
-      <button id="rJoin" class="btn ghost" type="button"${wait ? " disabled" : ""}>Koda katıl</button>
+      <button id="rJoin" class="btn ghost" type="button">Koda katıl</button>
     </div>
     <p class="msg" id="rMsg"></p>
     <div class="actions"><button id="rBack" class="btn ghost" type="button">Geri</button></div>
@@ -373,11 +389,53 @@ function renderEntry(code = "") {
       if ($("roomBody").contains($("rCreate"))) renderEntry($("rCode") ? $("rCode").value : "");
     });
   }
+  if (wake) startWake();
+  else stopWake();
   startClock();
   if (window.matchMedia("(hover: hover)").matches) $("rName").focus();
 }
 
+let resumeSeq = 0;
+
+let wakeTimer = 0;
+
+function stopWake() {
+  if (wakeTimer) clearInterval(wakeTimer);
+  wakeTimer = 0;
+}
+
+/** Sunucu uykudaysa giriş ekranı açıkken 5 saniyede bir dürt. */
+function startWake() {
+  if (wakeTimer) return;
+  let tries = 0;
+  wakeTimer = setInterval(async () => {
+    if (!$("roomBody") || !$("roomBody").contains($("rCreate"))) return stopWake();
+    if (roomsReady === true) return stopWake();
+    tries += 1;
+    if (tries > 36) return stopWake();
+    if (await retryRooms()) {
+      stopWake();
+      if ($("roomBody").contains($("rCreate"))) renderEntry($("rCode") ? $("rCode").value : "");
+    }
+  }, 5000);
+}
+
+/** Oda ucu hazır değilse tıklama anında bir kez daha dener. */
+async function ensureRooms() {
+  if (roomsReady === true) return true;
+  if ($("rMsg")) setMsg("Oda sunucusuna bağlanılıyor…");
+  if (await retryRooms()) {
+    if ($("rMsg")) setMsg("");
+    return true;
+  }
+  if ($("rMsg")) setMsg("Oda sunucusuna ulaşılamadı. Birkaç saniye sonra yeniden dene.");
+  startWake();
+  return false;
+}
+
 async function createRoom() {
+  resumeSeq += 1;
+  if (!(await ensureRooms())) return;
   const name = $("rName").value.trim();
   $("rCreate").disabled = true;
   try {
@@ -397,9 +455,11 @@ async function createRoom() {
 }
 
 async function joinRoom() {
-  const name = $("rName").value.trim();
+  resumeSeq += 1;
   const code = ($("rCode").value || "").trim().toUpperCase();
   if (code.length < 4) return setMsg("Oda kodunu yaz.");
+  if (!(await ensureRooms())) return;
+  const name = $("rName").value.trim();
   $("rJoin").disabled = true;
   try {
     const data = await call(api(`/${code}/join`), { name });

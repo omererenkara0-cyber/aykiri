@@ -2,9 +2,9 @@ import {
   matchAnswer, metersForMatch, metersForShare, crowdLine, tierOf, metersText, missingTo,
   buildAnswerIndex, HERD_ESCAPE, BLACK_SHEEP,
 } from "./core.js";
-import { POOL, randomQuestions, QUESTIONS_PER_GAME } from "./questions.js";
-import { Scene } from "./scene.js";
-import { initRooms, inviteCodeFromUrl, roomsAvailable } from "./room-ui.js";
+import { POOL, randomQuestions, QUESTIONS_PER_GAME } from "./questions.js?v=5";
+import { Scene } from "./scene.js?v=5";
+import { initRooms, inviteCodeFromUrl, roomsAvailable } from "./room-ui.js?v=5";
 
 const $ = (id) => document.getElementById(id);
 const QN = QUESTIONS_PER_GAME;
@@ -437,10 +437,8 @@ $("roomBtn").addEventListener("click", () => rooms.open(inviteCodeFromUrl()));
 
 /** Statik barındırmada (GitHub Pages, Netlify) oda ucu yok: düğmeyi kapat. */
 function noRooms() {
-  const btn = $("roomBtn");
-  btn.disabled = true;
-  btn.textContent = "Arkadaşlarla oyna (sunucu sürümü)";
-  btn.title = "Odalar için sunucu gerekir; tek kişilik oyun burada da çalışır.";
+  // Düğme kilitlenmez: oda ekranı açılır ve sunucu uyanınca kendini düzeltir.
+  $("roomBtn").title = "Oda sunucusuna şu an ulaşılamıyor; açınca yeniden denenecek.";
 }
 
 // Aynı kökende sunucu yoksa (statik barındırma) oda düğmesi uzak oda sunucusuna bağlanır.
