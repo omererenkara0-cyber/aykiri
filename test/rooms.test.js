@@ -133,7 +133,8 @@ test("oda: kur, katıl, cevapla, açıklama ve final", async () => {
   snap = rooms.state(host.code, host.playerId, host.token);
   const hostRow = snap.lastRound.rows.find((r) => r.playerId === host.playerId);
   const guestRow = snap.lastRound.rows.find((r) => r.playerId === guest.playerId);
-  assert.ok(hostRow.points <= 2, "herkesin ilk yazdığı cevap neredeyse boş döner");
+  assert.equal(hostRow.points, pointsForAnswer(hostRow.share, 1), "puan cevabın yazılma ihtimalinden gelir");
+  assert.ok(hostRow.points <= guestRow.points, "nadir cevap popüler cevaptan az puan getirmez");
   assert.ok(guestRow.points > 0, "nadir cevap puan getirir");
   assert.equal(hostRow.share, q2.crowd[0][1]);
 
