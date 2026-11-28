@@ -51,6 +51,35 @@ yapmak istersen `<meta property="og:image" content="https://alan-adin/og-image.p
 şeklinde güncelle. Sunucu üzerinden servis edildiğinde canonical ve `og:url` otomatik
 olarak isteğin geldiği adresten üretilir.
 
+### GitHub Pages (ücretsiz, alan adı dahil)
+
+1. GitHub'da boş ve **public** bir depo aç (ör. `aykiri`).
+2. Depoyu bağla ve yükle:
+
+```bash
+git remote add origin https://github.com/<kullanici>/aykiri.git
+git push -u origin master:main
+```
+
+3. Depo → **Settings → Pages → Source: Deploy from a branch → main / (root)**.
+   Site birkaç dakika içinde `https://<kullanici>.github.io/aykiri/` adresinde açılır.
+
+Dosya yolları göreli olduğu için site hem alan adının kökünde hem alt dizinde çalışır;
+`.nojekyll` Jekyll işlemeyi kapatır. Statik barındırmada `/api/judge` bulunmaz, oyun
+yerel yargıçla oynanır (dil modeli notu kendiliğinden gizlenir).
+
+### Kendi alan adın
+
+Alan adını GitHub Pages'e bağlamak için alan adının DNS panelinde:
+
+| Kayıt | Ad | Değer |
+| --- | --- | --- |
+| A | `@` | `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153` |
+| CNAME | `www` | `<kullanici>.github.io` |
+
+Sonra depo → Settings → Pages → **Custom domain** alanına alan adını yaz (bu, depoya
+`CNAME` dosyası ekler), DNS yayıldıktan sonra **Enforce HTTPS**'i işaretle.
+
 ## Yapı
 
 ```
