@@ -77,7 +77,21 @@ gitmez. İlgili uçlar: `POST /api/judge`, `GET /health`.
 
 ## Yayına alma
 
-Sunucu hem statik dosyaları hem `/api/judge` ucunu sunar; tek süreç yeterli.
+Sunucu hem statik dosyaları hem `/api/judge` ve `/api/rooms` uçlarını sunar; tek süreç yeterli.
+
+### En kolay yol: Render (ücretsiz, alt alan adı dahil)
+
+Depodaki `render.yaml` hazır:
+
+1. GitHub'da boş bir depo aç ve kodu yükle (`git push`).
+2. [render.com](https://render.com) → **New → Blueprint** → depoyu seç → **Apply**.
+3. Adres hazır: `https://aykiri.onrender.com` (alt alan adı ücretsiz).
+
+Odalar ve yargıç ucu burada çalışır. Ücretsiz plan 15 dakika boşta kalınca uyur; ilk açılış
+~30 saniye sürer. Kalıcı uyanık kalmak için en ucuz ücretli plan ya da bir VPS gerekir.
+
+Statik barındırıcılar (GitHub Pages, Netlify, Cloudflare Pages) siteyi yayınlar ama
+**"Arkadaşlarla" odaları çalışmaz**: oda durumu sunucuda tutuluyor, orada Node süreci yok.
 
 - **Node barındırma** (Render, Fly, Railway, VPS): `npm start`, port olarak `PORT` kullanılır.
 - **Docker**: `docker build -t aykiri . && docker run -p 8080:8080 aykiri`
@@ -107,6 +121,10 @@ Dosya yolları göreli olduğu için site hem alan adının kökünde hem alt di
 yerel yargıçla oynanır (dil modeli notu kendiliğinden gizlenir).
 
 ### Kendi alan adın
+
+Ücretsiz seçenekler: barındırıcının verdiği alt alan adı (`aykiri.onrender.com`),
+[eu.org](https://nic.eu.org) ücretsiz alan adı (onay birkaç gün sürebilir) veya
+DuckDuckDNS benzeri bir alt alan adı. Kendi `.com`/`.dev` adresin yılda ~10 €.
 
 Alan adını GitHub Pages'e bağlamak için alan adının DNS panelinde:
 

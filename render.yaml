@@ -1,0 +1,14 @@
+# Render.com "Blueprint" — tek tıkla yayına alma (ücretsiz plan).
+# Depoyu Render'a bağlayınca bu dosya okunur: node server.js, ücretsiz alt alan adı.
+services:
+  - type: web
+    name: aykiri
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: "npm install --omit=dev"
+    startCommand: "node server.js"
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
