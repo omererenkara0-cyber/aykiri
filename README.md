@@ -85,9 +85,10 @@ Sunucu hem statik dosyaları hem `/api/judge` ve `/api/rooms` uçlarını sunar;
 
 Depodaki `render.yaml` hazır:
 
-1. GitHub'da boş bir depo aç ve kodu yükle (`git push`).
-2. [render.com](https://render.com) → **New → Blueprint** → depoyu seç → **Apply**.
-3. Adres hazır: `https://aykiri.onrender.com` (alt alan adı ücretsiz).
+1. Tek tık bağlantısı: <https://render.com/deploy?repo=https://github.com/omererenkara0-cyber/aykiri>
+   (Render hesabı açıp GitHub'ı yetkilendirmen yeterli; `render.yaml` gerisini kurar.)
+2. Ya da elle: [render.com](https://render.com) → **New → Blueprint** → depoyu seç → **Apply**.
+3. Adres hazır: `https://aykiri-<rastgele>.onrender.com` (alt alan adı ücretsiz).
 
 Odalar ve yargıç ucu burada çalışır. Ücretsiz plan 15 dakika boşta kalınca uyur; ilk açılış
 ~30 saniye sürer. Kalıcı uyanık kalmak için en ucuz ücretli plan ya da bir VPS gerekir.
