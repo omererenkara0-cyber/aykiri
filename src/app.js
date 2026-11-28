@@ -4,7 +4,7 @@ import {
 } from "./core.js";
 import { POOL, randomQuestions, QUESTIONS_PER_GAME } from "./questions.js";
 import { Scene } from "./scene.js";
-import { initRooms, inviteCodeFromUrl } from "./room-ui.js";
+import { initRooms, inviteCodeFromUrl, roomsAvailable } from "./room-ui.js";
 
 const $ = (id) => document.getElementById(id);
 const QN = QUESTIONS_PER_GAME;
@@ -443,13 +443,14 @@ function noRooms() {
   btn.title = "Odalar için sunucu gerekir; tek kişilik oyun burada da çalışır.";
 }
 
-fetch("health")
-  .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
-  .then((d) => {
-    if (!d || !d.rooms) { noRooms(); return; }
-    if (d.judge) { judgeState = "on"; $("aiNote").hidden = false; }
-  })
-  .catch(noRooms);
+// Aynı kökende sunucu yoksa (statik barındırma) oda düğmesi uzak oda sunucusuna bağlanır.
+roomsAvailable().then((ok) => {
+  if (!ok) { noRooms(); return; }
+  fetch("health", { cache: "no-store" })
+    .then((r) => r.json())
+    .then((d) => { if (d && d.judge) { judgeState = "on"; $("aiNote").hidden = false; } })
+    .catch(() => {});
+});
 
 renderMenu();
 renderHud();

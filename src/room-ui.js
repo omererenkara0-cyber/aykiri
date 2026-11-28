@@ -6,7 +6,10 @@
 
 import { tierOf, metersText } from "./core.js";
 
-const API = "/api/rooms";
+// Oda API'si: site kendi sunucusundaysa aynı köken, statik barındırmadaysa uzak sunucu.
+const REMOTE_BASE = "https://aykiri-7zu1.onrender.com";
+let apiBase = "";
+const api = (path = "") => `${apiBase}/api/rooms${path}`;
 const KEY = "aykiri.room";
 const POLL_FAST = 900;
 const POLL_SLOW = 2200;
@@ -160,13 +163,13 @@ export function close(sendLeave = true) {
   $("roomBody").innerHTML = "";
   $("intro").hidden = false;
   hooks.onExit();
-  if (old && sendLeave) call(`${API}/${old.code}/leave`, { pid: old.playerId, token: old.token }).catch(() => {});
+  if (old && sendLeave) call(api(`/${old.code}/leave`), { pid: old.playerId, token: old.token }).catch(() => {});
 }
 
 async function tryResume() {
   if (!socket) return false;
   try {
-    const data = await call(`${API}/${socket.code}?pid=${encodeURIComponent(socket.playerId)}&token=${encodeURIComponent(socket.token)}`, null, "GET");
+    const data = await call(api(`/${socket.code}?pid=${encodeURIComponent(socket.playerId)}&token=${encodeURIComponent(socket.token)}`), null, "GET");
     snap = data;
     lastKey = "";
     render();
@@ -208,7 +211,7 @@ async function pollOnce() {
   }
   // Sekme arkada olsa da durum sorulur; yoksa oyuncu kopuk görünür.
   try {
-    const data = await call(`${API}/${socket.code}?pid=${encodeURIComponent(socket.playerId)}&token=${encodeURIComponent(socket.token)}`, null, "GET");
+    const data = await call(api(`/${socket.code}?pid=${encodeURIComponent(socket.playerId)}&token=${encodeURIComponent(socket.token)}`), null, "GET");
     snap = data;
     render();
   } catch (e) {
@@ -301,35 +304,55 @@ function rebuild() {
   return renderFinal();
 }
 
-let roomsReady = null; // null: henüz bakılmadı, false: bu adreste odalar kapalı
+let roomsReady = null; // null: bakılıyor, true: odalar var, false: hiçbir yerde yok
 
-/** Statik sunucularda (GitHub Pages gibi) oda API'si yoktur; kullanıcıya söyleyelim. */
-async function probeRooms() {
+async function healthOk(base, ms) {
   try {
-    const res = await fetch("health", { signal: AbortSignal.timeout(6000) });
+    const res = await fetch(`${base}/health`, { signal: AbortSignal.timeout(ms), cache: "no-store" });
     const data = await res.json();
-    roomsReady = Boolean(data && data.ok && data.rooms);
+    return Boolean(data && data.ok && data.rooms);
   } catch {
+    return false;
+  }
+}
+
+/**
+ * Önce kendi kökenine bakar (sunucu sürümü). Yoksa uzak oda sunucusuna geçer:
+ * statik barındırmada (GitHub Pages) oyun buradan, odalar oradan çalışır.
+ */
+async function probeRooms() {
+  if (roomsReady !== null) return roomsReady;
+  if (await healthOk("", 3000)) {
+    apiBase = "";
+    roomsReady = true;
+  } else if (await healthOk(REMOTE_BASE, 45000)) {
+    apiBase = REMOTE_BASE;
+    roomsReady = true;
+  } else {
     roomsReady = false;
   }
   return roomsReady;
 }
 
+export const roomsAvailable = probeRooms;
+
 function renderEntry(code = "") {
+  const wait = roomsReady === null;
   $("roomBody").innerHTML = `
     <p class="eyebrow">arkadaşlarla</p>
     <h2 class="rtitle">Oda kur ya da koda katıl</h2>
     <p class="note">Aynı 5 soru, aynı süre. Aynı cevabı verenler puanı paylaşır:
       kimseyle aynı şeyi söylemezsen 20 metre senin.</p>
-    ${roomsReady === false ? `<p class="msg bad">Bu adreste odalar kapalı: arkadaşlarla oynamak için
-      sunucu sürümü gerekir. Tek kişilik oyun çalışıyor.</p>` : ""}
+    ${roomsReady === false ? `<p class="msg bad">Odalar şu an kapalı: sunucuya ulaşılamadı.
+      Tek kişilik oyun çalışıyor.</p>` : ""}
+    ${roomsReady === null ? `<p class="note waking">Oda sunucusuna bağlanılıyor…</p>` : ""}
     <label class="field"><span>Adın</span>
       <input id="rName" maxlength="14" placeholder="Örn. Deniz" autocomplete="nickname" spellcheck="false">
     </label>
-    <div class="actions"><button id="rCreate" class="btn primary" type="button">Oda kur</button></div>
+    <div class="actions"><button id="rCreate" class="btn primary" type="button"${wait ? " disabled" : ""}>Oda kur</button></div>
     <div class="join-row">
       <input id="rCode" class="code-input" maxlength="5" placeholder="KOD" aria-label="Oda kodu" autocapitalize="characters" spellcheck="false" value="${esc(code)}">
-      <button id="rJoin" class="btn ghost" type="button">Koda katıl</button>
+      <button id="rJoin" class="btn ghost" type="button"${wait ? " disabled" : ""}>Koda katıl</button>
     </div>
     <p class="msg" id="rMsg"></p>
     <div class="actions"><button id="rBack" class="btn ghost" type="button">Geri</button></div>
@@ -345,9 +368,9 @@ function renderEntry(code = "") {
   $("rCode").addEventListener("keydown", (e) => { if (e.key === "Enter") joinRoom(); });
   $("rName").addEventListener("keydown", (e) => { if (e.key === "Enter") ($("rCode").value ? joinRoom() : createRoom()); });
   $("rBack").addEventListener("click", () => close());
-  if (roomsReady === null) {
-    probeRooms().then((ok) => {
-      if (!ok && $("roomBody").contains($("rCreate"))) renderEntry($("rCode") ? $("rCode").value : "");
+  if (wait) {
+    probeRooms().then(() => {
+      if ($("roomBody").contains($("rCreate"))) renderEntry($("rCode") ? $("rCode").value : "");
     });
   }
   startClock();
@@ -358,10 +381,10 @@ async function createRoom() {
   const name = $("rName").value.trim();
   $("rCreate").disabled = true;
   try {
-    const data = await call(API, { name });
+    const data = await call(api(), { name });
     socket = { code: data.code, playerId: data.playerId, token: data.token, name };
     store.write(socket);
-    snap = await call(`${API}/${data.code}?pid=${encodeURIComponent(data.playerId)}&token=${encodeURIComponent(data.token)}`, null, "GET");
+    snap = await call(api(`/${data.code}?pid=${encodeURIComponent(data.playerId)}&token=${encodeURIComponent(data.token)}`), null, "GET");
     lastKey = "";
     render();
     startPolling();
@@ -379,10 +402,10 @@ async function joinRoom() {
   if (code.length < 4) return setMsg("Oda kodunu yaz.");
   $("rJoin").disabled = true;
   try {
-    const data = await call(`${API}/${code}/join`, { name });
+    const data = await call(api(`/${code}/join`), { name });
     socket = { code: data.code, playerId: data.playerId, token: data.token, name };
     store.write(socket);
-    snap = await call(`${API}/${data.code}?pid=${encodeURIComponent(data.playerId)}&token=${encodeURIComponent(data.token)}`, null, "GET");
+    snap = await call(api(`/${data.code}?pid=${encodeURIComponent(data.playerId)}&token=${encodeURIComponent(data.token)}`), null, "GET");
     lastKey = "";
     render();
     startPolling();
@@ -489,7 +512,7 @@ async function sendAnswer() {
   if ($("rSend")) $("rSend").disabled = true;
   setMsg("Kontrol ediliyor…", false);
   try {
-    snap = await call(`${API}/${socket.code}/answer`, { pid: socket.playerId, token: socket.token, answer: text });
+    snap = await call(api(`/${socket.code}/answer`), { pid: socket.playerId, token: socket.token, answer: text });
     render();
   } catch (e) {
     if (input) input.disabled = false;
@@ -616,7 +639,7 @@ async function hostAction(action, button) {
   if (!socket) return;
   if (button) button.disabled = true;
   try {
-    snap = await call(`${API}/${socket.code}/${action}`, { pid: socket.playerId, token: socket.token });
+    snap = await call(api(`/${socket.code}/${action}`), { pid: socket.playerId, token: socket.token });
     draft = "";
     render();
   } catch (e) {
@@ -624,7 +647,7 @@ async function hostAction(action, button) {
     // taze durumu çek, faz değiştiyse sessizce yeniden çiz.
     const before = snap && snap.phase;
     try {
-      const fresh = await call(`${API}/${socket.code}?pid=${socket.playerId}&token=${socket.token}`);
+      const fresh = await call(api(`/${socket.code}?pid=${socket.playerId}&token=${socket.token}`));
       if (fresh.phase !== before) {
         snap = fresh;
         render();

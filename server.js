@@ -281,6 +281,18 @@ export function createServer(env = process.env) {
     try {
       const url = new URL(req.url || "/", "http://localhost");
 
+      // Statik bir adresten (GitHub Pages gibi) bu sunucunun odalarına erişilebilsin.
+      if (url.pathname === "/health" || url.pathname.startsWith("/api/")) {
+        res.setHeader("access-control-allow-origin", "*");
+        res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+        res.setHeader("access-control-allow-headers", "content-type");
+        res.setHeader("access-control-max-age", "600");
+        if (req.method === "OPTIONS") {
+          res.writeHead(204).end();
+          return;
+        }
+      }
+
       if (url.pathname === "/health") {
         return sendJson(res, 200, { ok: true, rooms: true, judge: Boolean(cfg.key) });
       }
