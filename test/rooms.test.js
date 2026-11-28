@@ -133,6 +133,33 @@ test("oda: kur, katıl, cevapla, açıklama ve final", async () => {
   assert.ok(snap.final.every((p) => p.tier.length > 0));
 });
 
+test("oda: kim bağlı, kim cevapladı bilgisi gelir", async () => {
+  const { rooms, tick } = setup();
+  const host = rooms.create("Ada");
+  const guest = rooms.join(host.code, "Bora");
+
+  let snap = rooms.state(host.code, host.playerId, host.token);
+  assert.equal(snap.players.length, 2);
+  assert.deepEqual(snap.players.map((p) => p.online), [true, true]);
+  assert.deepEqual(snap.players.map((p) => p.answered), [false, false]);
+
+  rooms.start(host.code, host.playerId, host.token);
+  await rooms.answer(host.code, host.playerId, host.token, POOL[0].crowd[0][0]);
+  snap = rooms.state(host.code, guest.playerId, guest.token);
+  assert.deepEqual(snap.players.map((p) => p.answered), [true, false], "yalnız host cevapladı");
+  assert.equal(snap.players.find((p) => p.id === guest.playerId).online, true);
+
+  // Bora 12 saniyeden uzun süre durum sormazsa bağlı sayılmaz.
+  tick(13_000);
+  snap = rooms.state(host.code, host.playerId, host.token);
+  assert.equal(snap.players.find((p) => p.id === guest.playerId).online, false);
+  assert.equal(snap.players.find((p) => p.id === host.playerId).online, true, "host az önce sordu");
+
+  // Bora tekrar sorunca yeniden bağlı görünür.
+  snap = rooms.state(host.code, guest.playerId, guest.token);
+  assert.equal(snap.players.find((p) => p.id === guest.playerId).online, true);
+});
+
 test("oda: süre bitince cevap kapanır", async () => {
   const { rooms, tick } = setup();
   const host = rooms.create("Ada");

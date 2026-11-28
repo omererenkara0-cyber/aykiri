@@ -52,6 +52,7 @@ function cleanName(raw) {
 }
 
 const token = () => randomBytes(12).toString("base64url");
+const ONLINE_MS = 12_000; // bu süre içinde durum soran oyuncu "bağlı" sayılır
 
 function newCode() {
   let out = "";
@@ -250,7 +251,7 @@ export class Rooms {
   /* ---------------- iç işler ---------------- */
 
   #newPlayer(name) {
-    return { id: randomUUID(), name, token: token(), total: 0, joinedAt: this.#now() };
+    return { id: randomUUID(), name, token: token(), total: 0, joinedAt: this.#now(), lastSeen: this.#now() };
   }
 
   #room(code) {
@@ -349,6 +350,7 @@ export class Rooms {
 
   #snapshot(room, me) {
     const now = this.#now();
+    me.lastSeen = now;
     const question = room.phase === "question" ? room.questions[room.qIndex] : null;
     const mine = room.answers.get(me.id);
 
@@ -371,6 +373,7 @@ export class Rooms {
         name: p.name,
         total: p.total,
         answered: room.answers.has(p.id),
+        online: now - p.lastSeen < ONLINE_MS,
         host: p.id === room.hostId,
       })),
       you: {

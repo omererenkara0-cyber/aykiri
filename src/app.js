@@ -417,14 +417,19 @@ const rooms = initRooms({
   onEnter() {
     scene.resetScene();
     scene.setTarget(0, true);
+    scene.setFocus(0.36);
   },
   onExit() {
     scene.resetScene();
     scene.setTarget(0, true);
+    scene.setFocus(0.5);
   },
   onTotal(meters) {
     scene.setTarget(meters);
     scene.setDark(meters >= BLACK_SHEEP);
+  },
+  onFlock(list) {
+    scene.setFlock(list);
   },
 });
 

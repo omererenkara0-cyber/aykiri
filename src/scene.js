@@ -2,6 +2,7 @@
 // Bütün çizimler prosedürel; hiçbir hazır görsel kullanılmıyor.
 
 const TAU = Math.PI * 2;
+const FLOCK_BASE_M = 5.5; // odalarda koyun sürünün hemen dışında başlar
 const DIR = -Math.PI / 2 + 0.34; // sürü, oyuncunun sağ-üstünde durur
 const HERD_N = 16;
 
@@ -37,6 +38,7 @@ export class Scene {
     this.dark = 0; this.darkT = 0;
     this.zoom = 22;
     this.cam = { x: 0, y: 0 };
+    this.center = { x: 0.5, y: 0.5 }; // sahne merkezinin ekrandaki yeri (kesir)
     this.time = 0; this.last = 0;
     this.pops = []; this.dust = [];
     this.escape = null;
@@ -52,6 +54,7 @@ export class Scene {
       scale: 0.8 + rnd() * 0.24,
     }));
     this.player = { hop: 0, hopT: 0 };
+    this.flock = null; // odalarda: oyuncu başına bir koyun
 
     this.resize = this.resize.bind(this);
     addEventListener("resize", this.resize);
@@ -72,6 +75,7 @@ export class Scene {
   }
 
   resetScene() {
+    this.flock = null;
     this.dist = 0; this.shown = 0;
     this.dark = 0; this.darkT = 0;
     this.escape = null;
@@ -81,6 +85,7 @@ export class Scene {
   }
 
   setTarget(m, instant = false) {
+    if (this.flock) return;
     this.dist = Number(m) || 0;
     if (instant) this.shown = this.dist;
   }
@@ -94,6 +99,195 @@ export class Scene {
       this.escape = { t: 0, dustAcc: 0 };
     }
     if (tierKey === "black") this.darkT = 1;
+  }
+
+  /**
+   * Odalarda görünüm: sürü ortada durur, her oyuncunun koyunu kendi metresi kadar
+   * uzakta, yelpaze şeklinde durur. `list` null ise tek kişilik görünüme döner.
+   */
+  setFlock(list) {
+    if (!list) {
+      this.flock = null;
+      return;
+    }
+    this.center = { x: 0.5, y: 0.32 }; // oda kartı altta: sürü üst yarıda kalsın
+    const prev = this.flock || new Map();
+    const next = new Map();
+    list.forEach((p, i) => {
+      const old = prev.get(p.id);
+      const shown = old ? old.shown : 0;
+      const gained = old ? p.meters > old.meters + 0.05 : false;
+      next.set(p.id, {
+        id: p.id,
+        name: p.name,
+        mine: Boolean(p.mine),
+        answered: Boolean(p.answered),
+        online: p.online !== false,
+        meters: Number(p.meters) || 0,
+        shown,
+        index: i,
+        hopT: gained ? 1 : (old ? old.hopT : 0),
+        hop: 0,
+      });
+    });
+    this.flock = next;
+  }
+
+  /** Koyunun sürü merkezinden uzaklığı: kimse sürünün tam üstünde durmasın. */
+  flockRadius(shown) {
+    return FLOCK_BASE_M + shown;
+  }
+
+  flockAngle(i, n) {
+    const spread = Math.min(3.0, 0.9 * Math.max(0, n - 1));
+    const step = n > 1 ? spread / (n - 1) : 0;
+    return DIR + Math.PI + (i - (n - 1) / 2) * step;
+  }
+
+  flockHerd() {
+    const w = this.wander();
+    return { x: w.x * 0.5, y: w.y * 0.4 };
+  }
+
+  updateFlock(dt) {
+    const herd = this.flockHerd();
+    let maxShown = 8;
+    let mx = 0, my = 0;
+    const n = this.flock.size;
+
+    for (const p of this.flock.values()) {
+      p.shown += (p.meters - p.shown) * Math.min(1, dt * 4.5);
+      if (Math.abs(p.meters - p.shown) < 0.05) p.shown = p.meters;
+      p.hopT = Math.max(0, p.hopT - dt * 2.4);
+      p.hop = Math.sin((1 - p.hopT) * Math.PI) * 0.24 * p.hopT;
+      const a = this.flockAngle(p.index, n);
+      const r = this.flockRadius(p.shown);
+      mx += Math.cos(a) * r / n;
+      my += Math.sin(a) * r / n;
+      maxShown = Math.max(maxShown, r);
+    }
+
+    if (maxShown >= 50 && !this.was50) { this.was50 = true; this.pulse50 = 1; }
+    if (maxShown < 49) this.was50 = false;
+    if (maxShown >= 80 && !this.was80) { this.was80 = true; this.pulse80 = 1; }
+    if (maxShown < 79) this.was80 = false;
+    this.pulse50 = Math.max(0, this.pulse50 - dt * 0.7);
+    this.pulse80 = Math.max(0, this.pulse80 - dt * 0.7);
+
+    const zoomTarget = clamp((Math.min(this.W, this.H) * 0.72) / (maxShown * 2), 4, 40);
+    const k = Math.min(1, dt * 4);
+    this.zoom += (zoomTarget - this.zoom) * k;
+    this.cam.x += (herd.x + mx * 0.62 - this.cam.x) * k;
+    this.cam.y += (herd.y + my * 0.62 - this.cam.y) * k;
+  }
+
+  drawFlock() {
+    const g = this.g, W = this.W, H = this.H, z = this.zoom;
+    const herd = this.flockHerd();
+    const n = this.flock.size;
+
+    g.clearRect(0, 0, W, H);
+    const viewW = W / z, viewH = H / z;
+    this.paintGround(this.cam.x - viewW / 2, this.cam.y - viewH / 2, viewW, viewH);
+
+    this.ring(herd, 50, "50 m · sürü sınırı", "rgba(248,240,214,.5)", this.pulse50);
+    this.ring(herd, 80, "80 m · kara koyun", "rgba(255,196,92,.5)", this.pulse80);
+
+    const hc = this.proj(herd.x, herd.y);
+    this.drawHerd(herd);
+
+    const list = [...this.flock.values()]
+      .map((p) => {
+        const a = this.flockAngle(p.index, n);
+        const r = this.flockRadius(p.shown);
+        return { ...p, wx: herd.x + Math.cos(a) * r, wy: herd.y + Math.sin(a) * r, a };
+      })
+      .sort((x, y) => x.wy - y.wy);
+
+    // sürüden her koyuna soluk iz
+    g.save();
+    g.strokeStyle = "rgba(247,242,231,.18)";
+    g.lineWidth = Math.max(1, z * 0.045);
+    g.setLineDash([z * 0.26, z * 0.34]);
+    for (const p of list) {
+      if (p.shown < 1) continue;
+      const s = this.proj(p.wx, p.wy);
+      g.beginPath();
+      g.moveTo(hc.x, hc.y);
+      g.lineTo(s.x, s.y);
+      g.stroke();
+    }
+    g.restore();
+
+    for (const p of list) {
+      const s = this.proj(p.wx, p.wy);
+      if (s.x < -120 || s.x > W + 120 || s.y < -120 || s.y > H + 120) continue;
+      g.save();
+      if (!p.online) g.globalAlpha = 0.45;
+      this.sheep(s.x, s.y, clamp(z * (p.mine ? 1.02 : 0.9), 18, 46), p.a + Math.PI, {
+        dark: p.mine ? this.dark : 0,
+        scarf: p.mine ? "#e9b23c" : null,
+        glow: p.mine && this.dark < 0.5,
+        bob: -p.hop,
+      });
+      g.restore();
+      const col = (p.index % 3) - 1;
+      this.nameTag(s.x + col * 46, s.y - Math.max(24, z * 0.7) - Math.floor(p.index / 3) * 22, p);
+    }
+
+    // --- toz, uçuşan yazılar ve kenar karartması
+    for (const d of this.dust) {
+      const s = this.proj(d.x, d.y);
+      const a = 1 - d.t / d.life;
+      g.fillStyle = `rgba(233,226,205,${0.35 * a})`;
+      g.beginPath();
+      g.arc(s.x, s.y, d.r * z * (1 + d.t * 1.6), 0, TAU);
+      g.fill();
+    }
+    for (const p of this.pops) {
+      const u = p.t / p.life;
+      const s = this.proj(p.x, p.y - u * 1.4);
+      const a = u < 0.15 ? u / 0.15 : 1 - Math.max(0, (u - 0.6) / 0.4);
+      g.save();
+      g.globalAlpha = clamp(a, 0, 1);
+      g.font = `800 ${Math.max(13, Math.min(26, z * 0.9))}px ui-sans-serif, system-ui, sans-serif`;
+      g.textAlign = "center";
+      g.lineWidth = 4;
+      g.strokeStyle = "rgba(20,28,22,.45)";
+      g.strokeText(p.text, s.x, s.y);
+      g.fillStyle = p.color;
+      g.fillText(p.text, s.x, s.y);
+      g.restore();
+    }
+
+    const vig = g.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.34, W / 2, H / 2, Math.max(W, H) * 0.78);
+    vig.addColorStop(0, "rgba(12,20,15,0)");
+    vig.addColorStop(1, "rgba(12,20,15,.55)");
+    g.fillStyle = vig;
+    g.fillRect(0, 0, W, H);
+  }
+
+  /** Koyunun üstündeki isim etiketi: isim, metre ve cevap verdiyse tik. */
+  nameTag(x, y, p) {
+    const g = this.g;
+    const label = `${p.answered ? "✓ " : ""}${p.name}${p.mine ? " (sen)" : ""} · ${Math.round(p.shown)} m`;
+    g.save();
+    g.font = "700 13px ui-sans-serif, system-ui, sans-serif";
+    g.textAlign = "center";
+    g.textBaseline = "middle";
+    const w = g.measureText(label).width + 18;
+    g.globalAlpha = p.online ? 1 : 0.6;
+    g.fillStyle = p.mine ? "rgba(233,178,60,.92)" : "rgba(20,28,22,.68)";
+    this.roundRect(x - w / 2, y - 12, w, 23, 11);
+    g.fill();
+    if (p.mine) {
+      g.strokeStyle = "rgba(20,28,22,.35)";
+      g.lineWidth = 1;
+      g.stroke();
+    }
+    g.fillStyle = p.mine ? "#20261f" : "#f7f2e7";
+    g.fillText(label, x, y - 0.5);
+    g.restore();
   }
 
   pop(text, color) {
@@ -130,6 +324,13 @@ export class Scene {
     const dt = clamp((now - (this.last || now)) / 1000, 0, 0.05);
     this.last = now;
     this.time += dt;
+
+    if (this.flock) {
+      this.updateFlock(dt);
+      this.drawFlock();
+      requestAnimationFrame(this.tick);
+      return;
+    }
 
     this.shown += (this.dist - this.shown) * Math.min(1, dt * 5);
     if (Math.abs(this.dist - this.shown) < 0.02) this.shown = this.dist;
@@ -174,13 +375,20 @@ export class Scene {
     requestAnimationFrame(this.tick);
   }
 
-  proj(wx, wy) {
-    return { x: this.W / 2 + (wx - this.cam.x) * this.zoom, y: this.H / 2 + (wy - this.cam.y) * this.zoom };
+  /** Sahnenin dikey odağı (0.5 = tam orta); oda kartı alttayken sürü yukarı alınır. */
+  setFocus(y) {
+    this.center = { x: 0.5, y };
   }
 
-  draw(herd) {
+  proj(wx, wy) {
+    return {
+      x: this.W * this.center.x + (wx - this.cam.x) * this.zoom,
+      y: this.H * this.center.y + (wy - this.cam.y) * this.zoom,
+    };
+  }
+
+  paintGround(x0, y0, viewW, viewH) {
     const g = this.g, W = this.W, H = this.H, z = this.zoom;
-    g.clearRect(0, 0, W, H);
 
     // --- zemin
     const sky = g.createLinearGradient(0, 0, 0, H);
@@ -190,9 +398,7 @@ export class Scene {
     g.fillStyle = sky;
     g.fillRect(0, 0, W, H);
 
-    const viewW = W / z, viewH = H / z;
-    const x0 = this.cam.x - viewW / 2, y0 = this.cam.y - viewH / 2;
-
+    
     // --- çimen öbekleri (dünya koordinatında sabit)
     const step = Math.max(1.3, Math.sqrt((viewW * viewH) / 1100));
     g.lineWidth = Math.max(1, z * 0.035);
@@ -228,6 +434,16 @@ export class Scene {
         g.fill();
       }
     }
+
+  }
+
+  draw(herd) {
+    const g = this.g, W = this.W, H = this.H, z = this.zoom;
+    g.clearRect(0, 0, W, H);
+
+    const viewW = W / z, viewH = H / z;
+    const x0 = this.cam.x - viewW / 2, y0 = this.cam.y - viewH / 2;
+    this.paintGround(x0, y0, viewW, viewH);
 
     // --- mesafe halkaları
     this.ring(herd, 50, "50 m · sürü sınırı", "rgba(248,240,214,.55)", this.pulse50);
@@ -267,15 +483,7 @@ export class Scene {
     g.restore();
 
     // --- koyunlar (arkadakiler önce)
-    const herdDraw = this.herd
-      .map((h) => ({ ...h, wx: herd.x + h.x, wy: herd.y + h.y }))
-      .sort((a, b) => a.wy - b.wy);
-    for (const h of herdDraw) {
-      const s = this.proj(h.wx, h.wy);
-      if (s.x < -80 || s.x > W + 80 || s.y < -80 || s.y > H + 80) continue;
-      const bob = Math.sin(this.time * 1.5 + h.ph) * 0.03;
-      this.sheep(s.x, s.y, z * h.scale, DIR + Math.PI + 0.25 + h.tw, { bob, sleepy: true });
-    }
+    this.drawHerd(herd);
 
     const ps = this.proj(pp.x, pp.y);
     const facing = this.escape ? DIR + Math.PI + 0.3 : DIR + Math.PI;
@@ -326,6 +534,20 @@ export class Scene {
     vig.addColorStop(1, "rgba(12,20,15,.55)");
     g.fillStyle = vig;
     g.fillRect(0, 0, W, H);
+  }
+
+  /** Sürünün kendisi: merkezin etrafında uyuklayan 16 koyun. */
+  drawHerd(herd) {
+    const g = this.g, W = this.W, H = this.H, z = this.zoom;
+    const list = this.herd
+      .map((h) => ({ ...h, wx: herd.x + h.x, wy: herd.y + h.y }))
+      .sort((a, b) => a.wy - b.wy);
+    for (const h of list) {
+      const s = this.proj(h.wx, h.wy);
+      if (s.x < -80 || s.x > W + 80 || s.y < -80 || s.y > H + 80) continue;
+      const bob = Math.sin(this.time * 1.5 + h.ph) * 0.03;
+      this.sheep(s.x, s.y, clamp(z * h.scale, 7, 40), DIR + Math.PI + 0.25 + h.tw, { bob, sleepy: true });
+    }
   }
 
   ring(herd, r, label, color, pulse) {

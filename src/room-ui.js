@@ -49,7 +49,7 @@ const store = {
   },
 };
 
-let hooks = { onEnter() {}, onExit() {}, onTotal() {} };
+let hooks = { onEnter() {}, onExit() {}, onTotal() {}, onFlock() {} };
 let socket = null; // { code, playerId, token, name }
 let snap = null;
 let clockSkew = 0; // sunucu saati - yerel saat
@@ -186,8 +186,15 @@ async function tryResume() {
 
 function startPolling() {
   stopPolling();
-  pollId = setTimeout(pollOnce, POLL_FAST);
+  pollId = setTimeout(pollOnce, document.hidden ? POLL_SLOW : POLL_FAST);
 }
+
+/** Sekmeye dönünce beklemeden tazele. */
+document.addEventListener("visibilitychange", () => {
+  if (!socket || document.hidden) return;
+  stopPolling();
+  pollOnce();
+});
 
 function stopPolling() {
   if (pollId) clearTimeout(pollId);
@@ -195,10 +202,11 @@ function stopPolling() {
 }
 
 async function pollOnce() {
-  if (!socket || document.hidden) {
+  if (!socket) {
     pollId = setTimeout(pollOnce, POLL_FAST);
     return;
   }
+  // Sekme arkada olsa da durum sorulur; yoksa oyuncu kopuk görünür.
   try {
     const data = await call(`${API}/${socket.code}?pid=${encodeURIComponent(socket.playerId)}&token=${encodeURIComponent(socket.token)}`, null, "GET");
     snap = data;
@@ -254,6 +262,35 @@ function render() {
     lastTotal = snap.you.total;
     hooks.onTotal(snap.you.total);
   }
+  hooks.onFlock(snap.phase === "lobby" ? null : flockList());
+}
+
+/** Sahne için oyuncu listesi: her oyuncu kendi metresinde bir koyun. */
+function flockList() {
+  return snap.players.map((p) => ({
+    id: p.id,
+    name: p.name,
+    meters: p.total,
+    mine: p.id === snap.youId,
+    answered: p.answered,
+    online: p.online !== false,
+  }));
+}
+
+/** Üstteki canlı oyuncu şeridi: kim bağlı, kim cevapladı. */
+function rosterHtml() {
+  return snap.players
+    .map((p) => {
+      const cls = [
+        "rpill",
+        p.id === snap.youId ? "me" : "",
+        p.online === false ? "off" : "",
+        snap.phase === "question" && p.answered ? "done" : "",
+      ].filter(Boolean).join(" ");
+      const tick = snap.phase === "question" && p.answered ? '<b class="tick" aria-label="cevapladı">✓</b>' : "";
+      return `<span class="${cls}"><i class="pdot"></i>${esc(p.name)}${tick}</span>`;
+    })
+    .join("");
 }
 
 function rebuild() {
@@ -264,12 +301,28 @@ function rebuild() {
   return renderFinal();
 }
 
+let roomsReady = null; // null: henüz bakılmadı, false: bu adreste odalar kapalı
+
+/** Statik sunucularda (GitHub Pages gibi) oda API'si yoktur; kullanıcıya söyleyelim. */
+async function probeRooms() {
+  try {
+    const res = await fetch("health", { signal: AbortSignal.timeout(6000) });
+    const data = await res.json();
+    roomsReady = Boolean(data && data.ok && data.rooms);
+  } catch {
+    roomsReady = false;
+  }
+  return roomsReady;
+}
+
 function renderEntry(code = "") {
   $("roomBody").innerHTML = `
     <p class="eyebrow">arkadaşlarla</p>
     <h2 class="rtitle">Oda kur ya da koda katıl</h2>
     <p class="note">Aynı 5 soru, aynı süre. Aynı cevabı verenler puanı paylaşır:
       kimseyle aynı şeyi söylemezsen 20 metre senin.</p>
+    ${roomsReady === false ? `<p class="msg bad">Bu adreste odalar kapalı: arkadaşlarla oynamak için
+      sunucu sürümü gerekir. Tek kişilik oyun çalışıyor.</p>` : ""}
     <label class="field"><span>Adın</span>
       <input id="rName" maxlength="14" placeholder="Örn. Deniz" autocomplete="nickname" spellcheck="false">
     </label>
@@ -292,6 +345,11 @@ function renderEntry(code = "") {
   $("rCode").addEventListener("keydown", (e) => { if (e.key === "Enter") joinRoom(); });
   $("rName").addEventListener("keydown", (e) => { if (e.key === "Enter") ($("rCode").value ? joinRoom() : createRoom()); });
   $("rBack").addEventListener("click", () => close());
+  if (roomsReady === null) {
+    probeRooms().then((ok) => {
+      if (!ok && $("roomBody").contains($("rCreate"))) renderEntry($("rCode") ? $("rCode").value : "");
+    });
+  }
   startClock();
   if (window.matchMedia("(hover: hover)").matches) $("rName").focus();
 }
@@ -340,6 +398,7 @@ function playerChips() {
   return `<ul class="rplayers">${snap.players
     .map(
       (p) => `<li${p.id === snap.youId ? ' class="me"' : ""}>
+        <i class="pdot${p.online === false ? " off" : ""}"></i>
         <span class="pname">${esc(p.name)}</span>
         ${p.host ? '<span class="tag ghost">sahip</span>' : ""}
       </li>`
@@ -381,6 +440,7 @@ function renderQuestion() {
       <span class="tag ghost">SORU ${snap.qIndex}/${snap.questionCount}</span>
       <span class="tag ghost" id="rCount"></span>
     </div>
+    <div class="rroster" id="rRoster">${rosterHtml()}</div>
     <p class="q">${esc(snap.question)}</p>
     <form id="rForm" autocomplete="off" novalidate>
       <input id="rAnswer" maxlength="40" placeholder="Cevabını yaz…" aria-label="Cevabın" autocapitalize="off" spellcheck="false" value="${esc(draft)}">
@@ -416,6 +476,8 @@ function markAnswered() {
     msg.textContent = `Cevabın kaydedildi: “${snap.you.answer}”. Diğerleri bekleniyor…`;
     msg.classList.add("good");
   }
+  const roster = $("rRoster");
+  if (roster) roster.innerHTML = rosterHtml();
 }
 
 async function sendAnswer() {
@@ -462,6 +524,7 @@ function renderReveal() {
   $("roomBody").innerHTML = `
     <p class="eyebrow">soru ${round ? round.index : snap.qIndex}/${snap.questionCount} · cevaplar</p>
     <p class="q">${esc(round ? round.question : snap.question)}</p>
+    <div class="rroster" id="rRoster">${rosterHtml()}</div>
     <ul class="rrows">${rows}</ul>
     <p class="note">${mineLine}</p>
     <div class="timer" id="rTimer"><div id="rTimerFill"></div></div>
@@ -493,6 +556,7 @@ function renderFinal() {
     <p class="eyebrow">sonuç</p>
     <h2 class="rtitle">${mine ? esc(tierOf(mine.total).title) : "Tur bitti"}</h2>
     <p class="note">${mine ? `${metersText(mine.total)} metre · ${esc(mine.tier)}` : ""}</p>
+    <div class="rroster" id="rRoster">${rosterHtml()}</div>
     <ol class="rank">${rows}</ol>
     <div class="actions">
       ${snap.you.host ? '<button id="rAgain" class="btn primary" type="button">Yeni tur</button>' : ""}
@@ -528,6 +592,12 @@ function updateLive() {
 
   const players = $("rPlayers");
   if (players && snap.phase === "lobby") players.innerHTML = playerChips();
+
+  const roster = $("rRoster");
+  if (roster) {
+    const html = rosterHtml();
+    if (roster.innerHTML !== html) roster.innerHTML = html;
+  }
 
   const hint = $("rHint");
   const startBtn = $("rStart");

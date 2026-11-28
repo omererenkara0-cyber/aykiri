@@ -330,6 +330,16 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 
 .screen.plain { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
 
+/* odalarda kart alta yaslanır: koyunlar üstte görünür kalsın */
+#rooms {
+  align-items: flex-end;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+#rooms .room-card { width: min(430px, 100%); }
+
 .note {
   margin: 10px 0 0;
   font-size: 12.5px;
@@ -597,6 +607,44 @@ a.btn { display: inline-flex; align-items: center; justify-content: center; text
 }
 
 .rplayers .tag { font-size: 10px; padding: 2px 6px; }
+
+/* odada canlı oyuncu şeridi: kim bağlı, kim cevapladı */
+.rroster {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 0 0 10px;
+}
+
+.rpill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+  background: #fffdf6;
+  border: 1.5px solid var(--line);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.rpill.me { border-color: var(--moss); background: rgba(63, 106, 76, 0.09); }
+.rpill.off { opacity: 0.48; }
+.rpill.done { border-color: var(--moss); background: rgba(63, 106, 76, 0.16); }
+.rpill .tick { color: var(--good); font-size: 11px; line-height: 1; }
+
+.pdot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--moss);
+  box-shadow: 0 0 0 2px rgba(63, 106, 76, 0.16);
+}
+
+.pdot.off { background: #b9b2a0; box-shadow: none; }
 
 .rrows,
 .rank {
