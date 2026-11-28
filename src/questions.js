@@ -1,4 +1,6 @@
 // AYKIRI — soru havuzu.
+
+import { EXTRA } from "./questions.extra.js";
 //
 // Her soru: { id, q, crowd: [[cevap, kalabalık payı %], ...], rare: [...], aliases?, reject?, rejectHint? }
 // "crowd" o soruya verilen cevapların yaklaşık dağılımıdır; ilk satır en popüler cevap.
@@ -6,7 +8,7 @@
 // Sürü yalnızca bu iki listedeki cevapları tanır: liste dışı bir cevap kabul edilmez.
 // Bu dosya tamamen kurgusal bir kalabalık modelidir; gerçek oyuncu verisi içermez.
 
-export const POOL = [
+const BASE = [
   {
     id: "meyve",
     q: "Bir meyve söyle",
@@ -406,6 +408,9 @@ export const POOL = [
     rare: ["metro", "hakmar", "kipa", "happy center", "tarım kredi"],
   },
 ];
+
+// İki banka tek havuza birleşir: 56 temel soru + 144 ek soru = 200.
+export const POOL = [...BASE, ...EXTRA];
 
 export const QUESTIONS_PER_GAME = 5;
 

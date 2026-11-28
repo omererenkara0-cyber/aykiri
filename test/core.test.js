@@ -149,7 +149,7 @@ test("tur soruları: 5 farklı soru döner", () => {
   const qs = randomQuestions();
   assert.equal(qs.length, QUESTIONS_PER_GAME);
   assert.equal(new Set(qs.map((q) => q.id)).size, QUESTIONS_PER_GAME);
-  assert.ok(POOL.length >= 50, `havuz küçük: ${POOL.length}`);
+  assert.ok(POOL.length >= 200, `havuz küçük: ${POOL.length}`);
 });
 
 test("soru havuzu tutarlı: id tekil, paylar 0-100, cevaplar tekil", () => {

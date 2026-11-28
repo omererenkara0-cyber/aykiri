@@ -4,7 +4,7 @@ Sürüden kaçma kelime oyunu. Herkesin aklına gelen cevabı verirsen sürüde 
 düşünmediği cevabı bulursan sürüden uzaklaşırsın. Tür, isim ve tüm içerik özgün; başka bir
 oyunun kodu, görseli veya sorusu kullanılmadı.
 
-Tur: 5 soru, soru başına 30 saniye. 50 metrede sürüden kaçarsın, 80 metrede Kara Koyun olursun.
+Tur: 200 soruluk havuzdan 5 soru, soru başına 30 saniye. 50 metrede sürüden kaçarsın, 80 metrede Kara Koyun olursun.
 
 ## Çalıştırma
 
@@ -120,7 +120,8 @@ icon-*.png, favicon.svg
 site.webmanifest      telefonda uygulama gibi açılır
 server.js             statik sunucu + /api/judge + /api/rooms + /health
 src/core.js           puanlama, eşikler, cevap eşleştirme
-src/questions.js      56 özgün soru ve cevap havuzu
+src/questions.js      200 özgün soru ve cevap havuzu (temel banka)
+src/questions.extra.js  ek 144 soru; havuz ikisinden birleşir
 src/scene.js          canvas sahne (prosedürel çizim)
 src/app.js            oyun akışı
 src/judge.js          dil modeli istemi ve yanıt ayrıştırma
