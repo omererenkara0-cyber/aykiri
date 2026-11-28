@@ -4,7 +4,7 @@
 // fazına göre ekranı çizer ve host eylemlerini gönderir. Kimlik sekme başına (sessionStorage)
 // saklanır: sayfa yenilenirse aynı oyuncu olarak devam edilir, yeni sekme temiz başlar.
 
-import { tierOf, metersText } from "./core.js?v=5";
+import { tierOf, metersText } from "./core.js?v=6";
 
 // Oda API'si: site kendi sunucusundaysa aynı köken, statik barındırmadaysa uzak sunucu.
 const REMOTE_BASE = "https://aykiri-7zu1.onrender.com";
@@ -69,14 +69,14 @@ function errText(e) {
   return ERRORS[e && e.reason] || "Bir şey ters gitti, tekrar dene.";
 }
 
-async function call(path, body, method = "POST") {
+async function call(path, body, method = "POST", timeoutMs = 12000) {
   let res;
   try {
     res = await fetch(path, {
       method,
       headers: body ? { "content-type": "application/json" } : undefined,
       body: body ? JSON.stringify(body) : undefined,
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch {
     throw { reason: "sunucu" };
@@ -138,9 +138,9 @@ export async function open(codeFromUrl = "") {
   renderEntry(codeFromUrl);
   startClock();
 
-  // Kaldığı oda varsa arkada denenir; bu sırada kullanıcı formu görür ve kullanabilir.
+  // Yalnızca davet linkiyle gelindiyse odaya dönülür; menüden gelince form kalır.
   const saved = store.read();
-  if (!saved || (codeFromUrl && saved.code !== codeFromUrl)) return;
+  if (!codeFromUrl || !saved || saved.code !== codeFromUrl) return;
   const seq = ++resumeSeq;
   socket = saved;
   let ok = false;
@@ -333,11 +333,9 @@ async function probeRooms() {
   if (await healthOk("", 3000)) {
     apiBase = "";
     roomsReady = true;
-  } else if (await healthOk(REMOTE_BASE, 20000)) {
-    apiBase = REMOTE_BASE;
-    roomsReady = true;
   } else {
-    roomsReady = false;
+    apiBase = REMOTE_BASE;
+    roomsReady = await healthOk(REMOTE_BASE, 20000);
   }
   return roomsReady;
 }
@@ -354,6 +352,7 @@ export async function retryRooms() {
 function renderEntry(code = "") {
   const wait = roomsReady === null;
   const wake = roomsReady !== true;
+  const savedRoom = store.read();
   $("roomBody").innerHTML = `
     <p class="eyebrow">arkadaşlarla</p>
     <h2 class="rtitle">Oda kur ya da koda katıl</h2>
@@ -371,6 +370,7 @@ function renderEntry(code = "") {
       <button id="rJoin" class="btn ghost" type="button">Koda katıl</button>
     </div>
     <p class="msg" id="rMsg"></p>
+    ${savedRoom ? `<div class="actions"><button id="rResume" class="btn ghost" type="button">Kaldığın odaya dön: ${esc(savedRoom.code)}</button></div>` : ""}
     <div class="actions"><button id="rBack" class="btn ghost" type="button">Geri</button></div>
   `;
   const name = (store.read() || {}).name || "";
@@ -384,6 +384,7 @@ function renderEntry(code = "") {
   $("rCode").addEventListener("keydown", (e) => { if (e.key === "Enter") joinRoom(); });
   $("rName").addEventListener("keydown", (e) => { if (e.key === "Enter") ($("rCode").value ? joinRoom() : createRoom()); });
   $("rBack").addEventListener("click", () => close());
+  if (savedRoom) $("rResume").addEventListener("click", () => resumeSaved());
   if (wait) {
     probeRooms().then(() => {
       if ($("roomBody").contains($("rCreate"))) renderEntry($("rCode") ? $("rCode").value : "");
@@ -423,23 +424,46 @@ function startWake() {
 /** Oda ucu hazır değilse tıklama anında bir kez daha dener. */
 async function ensureRooms() {
   if (roomsReady === true) return true;
-  if ($("rMsg")) setMsg("Oda sunucusuna bağlanılıyor…");
+  setMsg("Oda sunucusuna bağlanılıyor…");
   if (await retryRooms()) {
-    if ($("rMsg")) setMsg("");
+    setMsg("");
     return true;
   }
-  if ($("rMsg")) setMsg("Oda sunucusuna ulaşılamadı. Birkaç saniye sonra yeniden dene.");
   startWake();
-  return false;
+  setMsg("Sunucu uyuyor olabilir, uyandırıyorum… (30-60 sn sürebilir)");
+  return true;
+}
+
+async function resumeSaved() {
+  const saved = store.read();
+  if (!saved) return renderEntry("");
+  resumeSeq += 1;
+  if (!(await ensureRooms())) return;
+  socket = saved;
+  setMsg("Odaya dönülüyor…");
+  let ok = false;
+  try {
+    ok = await tryResume();
+  } catch {
+    ok = false;
+  }
+  if (ok) return;
+  socket = null;
+  snap = null;
+  store.clear();
+  renderEntry("");
+  setMsg("O oda kapanmış. Yeni oda kurabilirsin.");
 }
 
 async function createRoom() {
   resumeSeq += 1;
   if (!(await ensureRooms())) return;
   const name = $("rName").value.trim();
+  if (!name) return setMsg("Adını yaz.");
   $("rCreate").disabled = true;
+  setMsg("Oda kuruluyor…");
   try {
-    const data = await call(api(), { name });
+    const data = await call(api(), { name }, "POST", 75000);
     socket = { code: data.code, playerId: data.playerId, token: data.token, name };
     store.write(socket);
     snap = await call(api(`/${data.code}?pid=${encodeURIComponent(data.playerId)}&token=${encodeURIComponent(data.token)}`), null, "GET");
@@ -460,9 +484,11 @@ async function joinRoom() {
   if (code.length < 4) return setMsg("Oda kodunu yaz.");
   if (!(await ensureRooms())) return;
   const name = $("rName").value.trim();
+  if (!name) return setMsg("Adını yaz.");
   $("rJoin").disabled = true;
+  setMsg("Odaya katılıyorum…");
   try {
-    const data = await call(api(`/${code}/join`), { name });
+    const data = await call(api(`/${code}/join`), { name }, "POST", 75000);
     socket = { code: data.code, playerId: data.playerId, token: data.token, name };
     store.write(socket);
     snap = await call(api(`/${data.code}?pid=${encodeURIComponent(data.playerId)}&token=${encodeURIComponent(data.token)}`), null, "GET");

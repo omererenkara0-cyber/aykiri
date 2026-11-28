@@ -1,6 +1,6 @@
 // AYKIRI — soru havuzu.
 
-import { EXTRA } from "./questions.extra.js?v=5";
+import { EXTRA } from "./questions.extra.js?v=6";
 //
 // Her soru: { id, q, crowd: [[cevap, kalabalık payı %], ...], rare: [...], aliases?, reject?, rejectHint? }
 // "crowd" o soruya verilen cevapların yaklaşık dağılımıdır; ilk satır en popüler cevap.
