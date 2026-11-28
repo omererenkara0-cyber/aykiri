@@ -201,7 +201,13 @@ export function matchAnswer(raw, q, opts = {}) {
     }
   }
 
-  return { kind: "unknown", word: titled(raw), reason: "Sürü bu cevabı tanımıyor." };
+  return {
+    kind: "unknown",
+    word: titled(raw),
+    share: estimateShare(s, q),
+    estimated: true,
+    reason: "Sürü bu cevabı tanımıyor.",
+  };
 }
 
 const CROWD_FULL = 28;  // bu paya ulaşan cevap 0 m
@@ -229,6 +235,60 @@ export function crowdLine(share) {
 
 /** Listede olmayan ama geçerli cevap: sürü tanımadı, oyuncu yine de aykırı sayılır. */
 export const NOVEL_METERS = 10;
+const NOVEL_FLOOR = 0.15; // sürünün hiç yazmadığı cevaba verilecek en düşük pay (%)
+
+function bigrams(text) {
+  const t = String(text).replace(/ /g, "_");
+  const out = new Set();
+  for (let i = 0; i < t.length - 1; i++) out.add(t.slice(i, i + 2));
+  return out;
+}
+
+function diceCoef(a, b) {
+  const A = bigrams(a);
+  const B = bigrams(b);
+  if (!A.size || !B.size) return 0;
+  let shared = 0;
+  for (const x of A) if (B.has(x)) shared += 1;
+  return (2 * shared) / (A.size + B.size);
+}
+
+/** İki cevabın yazılış/kök olarak ne kadar yakın olduğu: 0 (alakasız) – 1 (aynı). */
+function similarity(a, b) {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  let prefix = 0;
+  while (prefix < a.length && prefix < b.length && a[prefix] === b[prefix]) prefix += 1;
+  const head = (prefix / Math.max(a.length, b.length)) * 0.75;
+  const ta = new Set(a.split(" ").map(stem));
+  const tb = new Set(b.split(" ").map(stem));
+  let shared = 0;
+  for (const t of ta) if (tb.has(t)) shared += 1;
+  const overlap = shared / Math.max(1, new Set([...ta, ...tb]).size);
+  return Math.max(diceCoef(a, b), head, overlap);
+}
+
+/**
+ * Sürünün listesinde olmayan cevap için pay tahmini.
+ * En yakın bilinen cevaba ne kadar benziyorsa o kadar yaygın sayılır; hiç benzemiyorsa
+ * kimsenin yazmadığı kabul edilip tavana yakın puan alır. Böylece her listede olmayan
+ * cevap aynı puanı almaz.
+ */
+export function estimateShare(raw, q) {
+  const key = norm(raw);
+  if (!key) return NOVEL_FLOOR;
+  let bestSim = 0;
+  let bestShare = NOVEL_FLOOR;
+  for (const e of answerEntries(q)) {
+    const sim = similarity(key, e.key);
+    if (sim > bestSim) {
+      bestSim = sim;
+      bestShare = e.share;
+    }
+  }
+  const share = bestShare * bestSim + NOVEL_FLOOR * (1 - bestSim);
+  return Math.max(NOVEL_FLOOR, Math.round(share * 100) / 100);
+}
 /**
  * Eşleşme sonucu → tam sayı metre. Sürünün listesinde olmayan ama soruya uyan cevap
  * sıfır değil küçük pay alır; başka bir sorunun cevabı ise reddedilir (0 m).
@@ -237,7 +297,9 @@ export const NOVEL_METERS = 10;
 export function metersForMatch(m, max = MAX_PER_QUESTION) {
   if (!m) return 0;
   if (m.kind === "crowd") return Math.round(metersForShare(m.share, max));
-  if (m.kind === "unknown") return NOVEL_METERS;
+  if (m.kind === "unknown") {
+    return typeof m.share === "number" ? Math.round(metersForShare(m.share, max)) : NOVEL_METERS;
+  }
   return 0;
 }
 

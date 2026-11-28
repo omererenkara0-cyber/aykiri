@@ -2,9 +2,9 @@ import {
   matchAnswer, metersForMatch, metersForShare, crowdLine, tierOf, metersText, missingTo,
   buildAnswerIndex, HERD_ESCAPE, BLACK_SHEEP,
 } from "./core.js";
-import { POOL, randomQuestions, QUESTIONS_PER_GAME } from "./questions.js?v=11";
-import { Scene } from "./scene.js?v=11";
-import { initRooms, inviteCodeFromUrl, roomsAvailable } from "./room-ui.js?v=11";
+import { POOL, randomQuestions, QUESTIONS_PER_GAME } from "./questions.js?v=12";
+import { Scene } from "./scene.js?v=12";
+import { initRooms, inviteCodeFromUrl, roomsAvailable } from "./room-ui.js?v=12";
 
 const $ = (id) => document.getElementById(id);
 const QN = QUESTIONS_PER_GAME;
@@ -210,7 +210,7 @@ async function novelAccept(raw, m) {
   if (S.over || S.screen !== "play") return;
   S.busy = true;
   stopTimer();
-  await accept({ word: m.word || raw, share: null, meters: metersForMatch(m) });
+  await accept({ word: m.word || raw, share: m.share ?? null, meters: metersForMatch(m), estimated: true });
 }
 
 async function askJudge(question, answer) {
@@ -252,7 +252,7 @@ function sentence(text) {
 }
 
 /** Kabul edilen cevabı işler. Çağıran taraf S.busy = true yapmış ve sayacı durdurmuş olmalı. */
-async function accept({ word, share = null, note = "", judged = false, meters }) {
+async function accept({ word, share = null, note = "", judged = false, meters, estimated = false }) {
   $("answer").disabled = true;
   $("send").disabled = true;
   setMsg("Sürü düşünüyor…", "");
@@ -273,9 +273,9 @@ async function accept({ word, share = null, note = "", judged = false, meters })
     head = `“${word}”: sürünün listesinde yok, kimse de demedi.`;
   } else {
     const shareText = String(share).replace(".", ",");
-    head = judged
-      ? `“${word}”: sürü bunu tanıdı (%${shareText}).${sentence(note)}`
-      : `“${word}”: sürünün %${shareText}'i de bunu dedi.`;
+    if (judged) head = `“${word}”: sürü bunu tanıdı (%${shareText}).${sentence(note)}`;
+    else if (estimated) head = `“${word}”: listede yok, tahmini yazılma ihtimali %${shareText}.`;
+    else head = `“${word}”: sürünün %${shareText}'i de bunu dedi.`;
   }
   const crowd = share === null ? "" : `${crowdLine(share)} `;
   setMsg(`${head} ${crowd}+${metersText(points)} m`, points >= 4 ? "good" : "");

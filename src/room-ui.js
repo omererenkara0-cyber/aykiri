@@ -4,7 +4,7 @@
 // fazına göre ekranı çizer ve host eylemlerini gönderir. Kimlik sekme başına (sessionStorage)
 // saklanır: sayfa yenilenirse aynı oyuncu olarak devam edilir, yeni sekme temiz başlar.
 
-import { tierOf, metersText } from "./core.js?v=11";
+import { tierOf, metersText } from "./core.js?v=12";
 
 // Oda API'si: site kendi sunucusundaysa aynı köken, statik barındırmadaysa uzak sunucu.
 const REMOTE_BASE = "https://aykiri-7zu1.onrender.com";
@@ -618,7 +618,8 @@ function renderReveal() {
       const label = r.status === "timeout" ? "—" : esc(r.answer);
       const pts = r.points > 0 ? `+${metersText(r.points)} m` : "0 m";
       const cls = r.points >= 15 ? "best" : r.points > 0 ? "mid" : "none";
-      const share = typeof r.share === "number" ? `<span class="rshare">yazılma ihtimali %${trNum(r.share)}</span>` : "";
+      const shareLabel = r.estimated ? "tahmini yazılma ihtimali" : "yazılma ihtimali";
+      const share = typeof r.share === "number" ? `<span class="rshare">${shareLabel} %${trNum(r.share)}</span>` : "";
       return `<li class="rrow${mine}">
         <span class="rname">${esc(r.name)}</span>
         <span class="rans${r.status === "ok" || r.status === "novel" ? "" : " dim"}">${label}${share}</span>

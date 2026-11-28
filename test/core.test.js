@@ -125,8 +125,10 @@ test("matchAnswer: listede olmayan cevap sıfır değil, küçük pay alır", ()
 
   const fresh = matchAnswer("keçiboynuzu", nuts, { index });
   assert.equal(fresh.kind, "unknown");
-  assert.equal(metersForMatch(fresh), NOVEL_METERS);
-  assert.equal(metersForMatch(matchAnswer("kalimba", music, { index })), NOVEL_METERS);
+  assert.ok(metersForMatch(fresh) >= 15, `listede olmayan cevap nadir sayılır, gelen: ${metersForMatch(fresh)}`);
+  assert.equal(fresh.estimated, true);
+  assert.ok(matchAnswer("kalimba", music, { index }).share > 0);
+  assert.equal(metersForMatch({ kind: "unknown" }), NOVEL_METERS, "pay yoksa eski sabit değer");
   assert.ok(metersForMatch({ kind: "crowd", share: 26 }) <= 2, "en popüler cevap neredeyse boş");
 });
 

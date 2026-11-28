@@ -85,7 +85,18 @@ export function scoreRound(players, answers) {
     const a = get(p.id);
     if (!a) return { playerId: p.id, name: p.name, answer: "", points: 0, status: "timeout", note: "Süre doldu", group: 0 };
     if (a.kind === "unknown") {
-      return { playerId: p.id, name: p.name, answer: a.text, points: NOVEL_POINTS, status: "novel", note: a.note || "", group: 0 };
+      const share = Number.isFinite(a.share) ? a.share : null;
+      return {
+        playerId: p.id,
+        name: p.name,
+        answer: a.text,
+        points: share === null ? NOVEL_POINTS : pointsForAnswer(share, 1),
+        share,
+        estimated: true,
+        status: "novel",
+        note: a.note || "",
+        group: 0,
+      };
     }
     if (a.kind !== "ok") {
       return { playerId: p.id, name: p.name, answer: a.text, points: 0, status: a.kind, note: a.note || "", group: 0 };
@@ -286,7 +297,14 @@ export class Rooms {
     const m = matchAnswer(text, question, { index: this.#index });
     if (m.kind === "crowd") return { kind: "ok", key: norm(m.word), word: m.word, share: m.share };
     if (m.kind === "unknown") {
-      return { kind: "unknown", key: norm(text), word: text, note: "Sürünün listesinde yok, kimse de demedi." };
+      return {
+        kind: "unknown",
+        key: norm(text),
+        word: text,
+        share: m.share ?? null,
+        estimated: true,
+        note: "Sürünün listesinde yok, kimse de demedi.",
+      };
     }
     if (m.kind === "reject") return { kind: "reject", key: norm(text), word: text, note: m.reason || "" };
     return { kind: "invalid", key: norm(text), word: text, note: m.reason || "Cevap gibi görünmüyor." };
