@@ -1,5 +1,7 @@
 # AYKIRI
 
+Canlı (tek kişilik): https://omererenkara0-cyber.github.io/marjinal/ — odalar için sunucu sürümü gerekir.
+
 Sürüden kaçma kelime oyunu. Herkesin aklına gelen cevabı verirsen sürüde kalırsın; kimsenin
 düşünmediği cevabı bulursan sürüden uzaklaşırsın. Tür, isim ve tüm içerik özgün; başka bir
 oyunun kodu, görseli veya sorusu kullanılmadı.
