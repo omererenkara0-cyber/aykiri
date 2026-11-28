@@ -8,8 +8,9 @@ Tur: 200 soruluk havuzdan 5 soru, soru başına 30 saniye. 50 metrede sürüden 
 
 Puanlama doğrusal ve tek cümleyle anlatılır: **kazanç = 20 − pay**. Sürünün %20'si aynı cevabı
 verdiyse 0 m, %8'i verdiyse 12 m, %1'i verdiyse 19 m. Böylece turda en çok ~99 m toplanabilir ve
-80 m'lik Kara Koyun eşiği ulaşılabilir kalır. Sürünün listesinde olmayan mantıklı cevap 8 m,
-başka bir soruya ait görünen cevap 4 m sayılır; "listede yok" diye cevap boşa gitmez.
+80 m'lik Kara Koyun eşiği ulaşılabilir kalır. Sürünün listesinde olmayan ama soruya uyan cevap 8 m
+sayılır; "listede yok" diye cevap boşa gitmez. Başka bir sorunun cevabı (ör. "Bir kuruyemiş söyle"
+sorusuna "zürafa") tanınır ve reddedilir: cevap sayılmaz, süre işlemeye devam eder.
 Cevap yazımı esnektir: çekim ekleri ("peyniri", "kaşarlar"), çoğul/tekil, kelime sırası
 ("salata çoban"), kısaltmalar ("kırmızı başlıklı") ve tek harf yazım hataları affedilir.
 
@@ -35,8 +36,8 @@ herkese gelir; cevaplar tur bitince birlikte açılır.
 4. Sonuç ekranında sıralama ve herkesin türü görünür; **Yeni tur** aynı odada yeniden başlatır.
 
 Puanlama tek kişilik oyunla aynı mantıkta: kimsenin vermediği cevap 20 m, aynı cevabı verenler
-puanı paylaşır (iki kişi aynı cevabı verdiyse 15 m). Odada sürünün listesinde olmayan cevap 12 m,
-başka bir soruya ait görünen cevap 6 m sayılır. Metreler tur boyunca toplanır.
+puanı paylaşır (iki kişi aynı cevabı verdiyse 15 m). Odada sürünün listesinde olmayan ama soruya
+uyan cevap 12 m sayılır; başka bir sorunun cevabı reddedilir. Metreler tur boyunca toplanır.
 
 Odalar bellekte tutulur; süreç yeniden başlarsa odalar silinir. Boş odalar kendiliğinden
 temizlenir, oda sahibi çıkarsa yönetim en eski oyuncuya geçer. Kimlik sekme başına saklanır,

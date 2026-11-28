@@ -5,10 +5,11 @@ Sıfırdan yazılmış Türkçe kelime oyunu. Bağımlılık yok: `node server.j
 
 ## Puanlama
 - Tek kişilik: `metersForShare(pay) = 20 − pay` (doğrusal, tam sayıya yuvarlanır). Pay %20 ve üstü 0 m.
-- `NOVEL_METERS = 8` (havuzda olmayan mantıklı cevap), `MISPLACED_METERS = 4` (başka sorunun cevabı).
-  `buildAnswerIndex(POOL)` ile ters indeks kurulur; `matchAnswer(raw, q, { index })` → `elsewhere`.
+- `NOVEL_METERS = 8`: havuzda hiç geçmeyen ama soruya uyan cevap (ör. "keçiboynuzu").
+- `buildAnswerIndex(POOL)` ile ters indeks kurulur: bir kelime başka bir sorunun cevabıysa
+  `matchAnswer(raw, q, { index })` → `reject` ("Bu cevap “… sorusunun cevabı”); puan verilmez.
 - Odalar grup tabanlı: `pointsFor(aynı cevabı veren sayısı)` = 20/15/11/8/…; listede olmayan cevap
-  `NOVEL_POINTS = 12`, kategorisi kayan cevap `MISPLACED_POINTS = 6`.
+  `NOVEL_POINTS = 12`, başka sorunun cevabı `reject` (0 m).
 - Eşikler: `HERD_ESCAPE = 50`, `BLACK_SHEEP = 80`. Turda en çok ~99 m toplanabildiği için 80 ulaşılabilir.
 
 ## Cevap eşleştirme

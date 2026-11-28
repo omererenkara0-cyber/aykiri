@@ -188,15 +188,20 @@ export function matchAnswer(raw, q, opts = {}) {
 
   if (!plausible(s)) return { kind: "invalid", reason: "Bu bir cevap gibi görünmüyor." };
 
-  // Listede yok: başka bir sorunun cevabıysa kategori kayması olabilir.
+  // Listede yok: başka bir sorunun cevabıysa bu soruya girmiyor demektir.
   const seen = opts.index ? opts.index.get(s) : null;
-  const elsewhere = !!seen && !seen.has(q.id);
-  return {
-    kind: "unknown",
-    word: titled(raw),
-    elsewhere,
-    reason: elsewhere ? "Bu cevap başka bir soruya ait görünüyor." : "Sürü bu cevabı tanımıyor.",
-  };
+  if (seen) {
+    for (const [id, text] of seen) {
+      if (id === q.id) continue;
+      return {
+        kind: "reject",
+        word: titled(raw),
+        reason: `Bu cevap “${text}” sorusunun cevabı.`,
+      };
+    }
+  }
+
+  return { kind: "unknown", word: titled(raw), reason: "Sürü bu cevabı tanımıyor." };
 }
 
 /**
@@ -221,33 +226,31 @@ export function crowdLine(share) {
 
 /** Listede olmayan ama geçerli cevap: sürü tanımadı, oyuncu yine de aykırı sayılır. */
 export const NOVEL_METERS = 8;
-/** Başka bir sorunun cevabı gibi görünen cevap: küçük pay. */
-export const MISPLACED_METERS = 4;
-
 /**
- * Eşleşme sonucu → tam sayı metre. Listede olmayan cevap sıfır değil, küçük pay alır.
+ * Eşleşme sonucu → tam sayı metre. Sürünün listesinde olmayan ama soruya uyan cevap
+ * sıfır değil küçük pay alır; başka bir sorunun cevabı ise reddedilir (0 m).
  * Tam sayı: tur özetindeki satırların toplamı ekrandaki toplamla birebir tutsun.
  */
 export function metersForMatch(m, max = MAX_PER_QUESTION) {
   if (!m) return 0;
   if (m.kind === "crowd") return Math.round(metersForShare(m.share, max));
-  if (m.kind === "unknown") return m.elsewhere ? MISPLACED_METERS : NOVEL_METERS;
+  if (m.kind === "unknown") return NOVEL_METERS;
   return 0;
 }
 
-/** Havuzdaki tüm cevapların ters indeksi: normalize cevap → o cevabı sayan sorular. */
+/** Havuzdaki tüm cevapların ters indeksi: normalize cevap → (soru id → soru metni). */
 export function buildAnswerIndex(pool = []) {
   const index = new Map();
-  const add = (word, id) => {
+  const add = (word, q) => {
     const k = norm(word);
     if (!k) return;
-    if (!index.has(k)) index.set(k, new Set());
-    index.get(k).add(id);
+    if (!index.has(k)) index.set(k, new Map());
+    index.get(k).set(q.id, q.q);
   };
   for (const q of pool) {
-    for (const [word] of q.crowd || []) add(word, q.id);
-    for (const word of q.rare || []) add(word, q.id);
-    for (const alias of Object.keys(q.aliases || {})) add(alias, q.id);
+    for (const [word] of q.crowd || []) add(word, q);
+    for (const word of q.rare || []) add(word, q);
+    for (const alias of Object.keys(q.aliases || {})) add(alias, q);
   }
   return index;
 }

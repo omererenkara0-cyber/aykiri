@@ -1,8 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  Rooms, RoomError, pointsFor, scoreRound, ROOM_LIMITS, CODE_ALPHABET,
-  NOVEL_POINTS, MISPLACED_POINTS,
+  Rooms, RoomError, pointsFor, scoreRound, ROOM_LIMITS, CODE_ALPHABET, NOVEL_POINTS,
 } from "../src/rooms.js";
 
 const POOL = [
@@ -68,16 +67,16 @@ test("oda: aynı cevabı verenler puanı paylaşır", () => {
   assert.deepEqual(rows.map((r) => [r.name, r.points, r.group]), [["Cem", 20, 1], ["Ada", 15, 2], ["Bora", 15, 2]]);
 });
 
-test("oda: cevapsız oyuncu 0 alır, listede olmayan cevap küçük pay alır", () => {
+test("oda: cevapsız 0 alır, listede olmayan cevap küçük pay alır, reddedilen 0", () => {
   const players = [{ id: "a", name: "Ada" }, { id: "b", name: "Bora" }, { id: "c", name: "Cem" }];
   const answers = new Map([
-    ["a", { kind: "unknown", key: "zzz", text: "zzz", note: "tanınmadı" }],
-    ["b", { kind: "unknown", key: "qqq", text: "qqq", elsewhere: true, note: "başka soru" }],
+    ["a", { kind: "unknown", key: "keçiboynuzu", text: "keçiboynuzu", note: "listede yok" }],
+    ["b", { kind: "reject", key: "zürafa", text: "zürafa", note: "başka sorunun cevabı" }],
   ]);
   const rows = scoreRound(players, answers);
   assert.deepEqual(rows.map((r) => [r.name, r.points, r.status]), [
     ["Ada", NOVEL_POINTS, "novel"],
-    ["Bora", MISPLACED_POINTS, "novel"],
+    ["Bora", 0, "reject"],
     ["Cem", 0, "timeout"],
   ]);
 });

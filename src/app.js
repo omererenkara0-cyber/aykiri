@@ -210,7 +210,7 @@ async function novelAccept(raw, m) {
   if (S.over || S.screen !== "play") return;
   S.busy = true;
   stopTimer();
-  await accept({ word: m.word || raw, share: null, meters: metersForMatch(m), elsewhere: m.elsewhere });
+  await accept({ word: m.word || raw, share: null, meters: metersForMatch(m) });
 }
 
 async function askJudge(question, answer) {
@@ -252,7 +252,7 @@ function sentence(text) {
 }
 
 /** Kabul edilen cevabı işler. Çağıran taraf S.busy = true yapmış ve sayacı durdurmuş olmalı. */
-async function accept({ word, share = null, note = "", judged = false, meters, elsewhere = false }) {
+async function accept({ word, share = null, note = "", judged = false, meters }) {
   $("answer").disabled = true;
   $("send").disabled = true;
   setMsg("Sürü düşünüyor…", "");
@@ -270,9 +270,7 @@ async function accept({ word, share = null, note = "", judged = false, meters, e
 
   let head;
   if (share === null) {
-    head = elsewhere
-      ? `“${word}”: başka bir sorunun cevabı gibi, sürü yine de saydı.`
-      : `“${word}”: sürünün listesinde yok, kimse de demedi.`;
+    head = `“${word}”: sürünün listesinde yok, kimse de demedi.`;
   } else {
     const shareText = String(share).replace(".", ",");
     head = judged

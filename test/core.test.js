@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import {
   norm, levenshtein, plausible, matchAnswer, answerEntries, metersForShare, crowdLine, tierOf,
   metersText, missingTo, metersForMatch, buildAnswerIndex, stem, tokenKey,
-  MAX_PER_QUESTION, HERD_ESCAPE, BLACK_SHEEP, NOVEL_METERS, MISPLACED_METERS,
+  MAX_PER_QUESTION, HERD_ESCAPE, BLACK_SHEEP, NOVEL_METERS,
 } from "../src/core.js";
 import { POOL, randomQuestions, QUESTIONS_PER_GAME } from "../src/questions.js";
 
@@ -125,18 +125,24 @@ test("matchAnswer: listede olmayan cevap sıfır değil, küçük pay alır", ()
 
   const fresh = matchAnswer("keçiboynuzu", nuts, { index });
   assert.equal(fresh.kind, "unknown");
-  assert.equal(fresh.elsewhere, false);
   assert.equal(metersForMatch(fresh), NOVEL_METERS);
-
-  // Başka bir sorunun cevabı: kategori kayması, daha az pay.
-  const stray = matchAnswer("zürafa", nuts, { index });
-  assert.equal(stray.kind, "unknown");
-  assert.equal(stray.elsewhere, true);
-  assert.equal(metersForMatch(stray), MISPLACED_METERS);
-
-  assert.equal(metersForMatch(matchAnswer("keçiboynuzu", music, { index })), NOVEL_METERS);
+  assert.equal(metersForMatch(matchAnswer("kalimba", music, { index })), NOVEL_METERS);
   assert.equal(metersForMatch({ kind: "crowd", share: 26 }), 0);
-  assert.ok(NOVEL_METERS > MISPLACED_METERS);
+});
+
+test("matchAnswer: başka sorunun cevabı reddedilir, puan vermez", () => {
+  const index = buildAnswerIndex(POOL);
+  const nuts = POOL.find((q) => q.id === "kuruyemis");
+
+  // "zürafa" Afrika hayvanı sorusunun cevabı; kuruyemiş sorusuna girmiyor.
+  const stray = matchAnswer("zürafa", nuts, { index });
+  assert.equal(stray.kind, "reject");
+  assert.match(stray.reason, /sorusunun cevabı/);
+  assert.equal(metersForMatch(stray), 0);
+
+  // Aynı kelime kendi sorusunda normal cevap sayılır.
+  const own = POOL.find((q) => q.id === "afrika-hayvani");
+  assert.equal(matchAnswer("zürafa", own, { index }).kind, "crowd");
 });
 
 test("matchAnswer: anlamsız girdi kabul edilmez", () => {
