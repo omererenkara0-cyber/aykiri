@@ -10,7 +10,8 @@ Tur: 200 soruluk havuzdan 5 soru, soru başına 30 saniye. 50 metrede sürüden 
 
 Puanlama birer metrelik kademelerle anlatılır: **20 m'den başlar, metre metre düşer**. Sürünün
 %5'i aynı cevabı verdiyse 15 m, %12'si verdiyse 8 m, %20'si verdiyse 0 m. Böylece turda en çok ~99 m toplanabilir ve
-80 m'lik Kara Koyun eşiği ulaşılabilir kalır. Sürünün listesinde olmayan ama soruya uyan cevap 10 m
+80 m'lik Kara Koyun eşiği ulaşılabilir kalır. Sürünün listesinde olmayan ama soruya uyan cevap tahmini puan alır (nadir
+olduğu için 18-20 m)
 sayılır; "listede yok" diye cevap boşa gitmez. Başka bir sorunun cevabı (ör. "Bir kuruyemiş söyle"
 sorusuna "zürafa") tanınır ve reddedilir: cevap sayılmaz, süre işlemeye devam eder.
 Cevap yazımı esnektir: çekim ekleri ("peyniri", "kaşarlar"), çoğul/tekil, kelime sırası
@@ -41,7 +42,7 @@ Puanlama tek kişilik oyunla aynı mantıkta: cevabın sürüde **yazılma ihtim
 (sürünün %1'i yazıyorsa 19 m, %5'i yazıyorsa 15 m, %9'u yazıyorsa 12 m, %18'i yazıyorsa 6 m,
 %28'i yazıyorsa 0 m — 0-20 arası her tam sayı çıkabilir). Lobide aynı cevabı veren
 her arkadaş 1 m daha götürür, böylece kalabalık cevap ödüllendirilmez. Sürünün listesinde olmayan
-ama soruya uyan cevap 10 m sayılır; başka bir sorunun cevabı reddedilir. Metreler tur boyunca toplanır.
+ama soruya uyan cevap en yakın bilinen cevaba benzerliğine göre tahmini puanla sayılır (nadir cevap 18-20 m); başka bir sorunun cevabı reddedilir. Metreler tur boyunca toplanır.
 
 Odalar bellekte tutulur; süreç yeniden başlarsa odalar silinir. Boş odalar kendiliğinden
 temizlenir, oda sahibi çıkarsa yönetim en eski oyuncuya geçer. Kimlik sekme başına saklanır,

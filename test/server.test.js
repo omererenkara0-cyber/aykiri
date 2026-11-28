@@ -241,3 +241,19 @@ test("site: canonical/og:url, güvenlik başlıkları, manifest, 404 sayfası", 
   assert.equal(robots.status, 200);
   assert.match(await robots.text(), /Disallow: \/api\//);
 });
+
+test("site: tarayıcı modülleri aynı sürümle yükleniyor (eski önbellek kalmasın)", async () => {
+  const { readFile, readdir } = await import("node:fs/promises");
+  const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
+  const v = html.match(/src\/app\.js\?v=(\d+)/)?.[1];
+  assert.ok(v, "index.html app.js'i ?v= ile yüklemeli");
+
+  const files = (await readdir(new URL("../src", import.meta.url))).filter((f) => f.endsWith(".js"));
+  for (const file of ["app.js", "room-ui.js", "scene.js", "questions.js"]) {
+    assert.ok(files.includes(file), `${file} var olmalı`);
+    const code = await readFile(new URL(`../src/${file}`, import.meta.url), "utf8");
+    for (const [, spec] of code.matchAll(/from "(\.\/[^"]+\.js)(\?v=\d+)?"/g)) {
+      assert.match(code, new RegExp(`from "${spec.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\?v=${v}"`), `${file} içindeki ${spec} sürümlü olmalı`);
+    }
+  }
+});
