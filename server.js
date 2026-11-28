@@ -282,7 +282,7 @@ export function createServer(env = process.env) {
       const url = new URL(req.url || "/", "http://localhost");
 
       if (url.pathname === "/health") {
-        return sendJson(res, 200, { ok: true, judge: Boolean(cfg.key) });
+        return sendJson(res, 200, { ok: true, rooms: true, judge: Boolean(cfg.key) });
       }
 
       if (url.pathname.startsWith("/api/rooms")) {

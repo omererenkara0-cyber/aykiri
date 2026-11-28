@@ -34,7 +34,7 @@ test("sunucu: anahtar yoksa yargıç kapalı, oyun yine çalışır", async (t) 
   t.after(app.close);
 
   const health = await (await fetch(`${app.base}/health`)).json();
-  assert.deepEqual(health, { ok: true, judge: false });
+  assert.deepEqual(health, { ok: true, rooms: true, judge: false });
 
   const res = await fetch(`${app.base}/api/judge`, {
     method: "POST",
@@ -53,7 +53,7 @@ test("sunucu: geçerli cevabı payıyla döner, anahtarı sızdırmaz", async (t
   t.after(app.close);
 
   const health = await (await fetch(`${app.base}/health`)).json();
-  assert.deepEqual(health, { ok: true, judge: true });
+  assert.deepEqual(health, { ok: true, rooms: true, judge: true });
 
   const res = await fetch(`${app.base}/api/judge`, {
     method: "POST",

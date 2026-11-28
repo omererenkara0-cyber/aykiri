@@ -430,12 +430,21 @@ const rooms = initRooms({
 
 $("roomBtn").addEventListener("click", () => rooms.open(inviteCodeFromUrl()));
 
+/** Statik barındırmada (GitHub Pages, Netlify) oda ucu yok: düğmeyi kapat. */
+function noRooms() {
+  const btn = $("roomBtn");
+  btn.disabled = true;
+  btn.textContent = "Arkadaşlarla oyna (sunucu sürümü)";
+  btn.title = "Odalar için sunucu gerekir; tek kişilik oyun burada da çalışır.";
+}
+
 fetch("health")
-  .then((r) => r.json())
+  .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))))
   .then((d) => {
-    if (d && d.judge) { judgeState = "on"; $("aiNote").hidden = false; }
+    if (!d || !d.rooms) { noRooms(); return; }
+    if (d.judge) { judgeState = "on"; $("aiNote").hidden = false; }
   })
-  .catch(() => { /* statik sunucu: yerel yargıç yeter */ });
+  .catch(noRooms);
 
 renderMenu();
 renderHud();
