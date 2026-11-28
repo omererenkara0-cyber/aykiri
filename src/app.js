@@ -203,7 +203,7 @@ async function askHerd(raw, q) {
 async function askJudge(question, answer) {
   if (judgeState === "off") return null;
   try {
-    const res = await fetch("/api/judge", {
+    const res = await fetch("api/judge", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ question, answer }),
@@ -394,7 +394,7 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.screen === "result") { renderMenu(); showScreen("intro"); }
 });
 
-fetch("/health")
+fetch("health")
   .then((r) => r.json())
   .then((d) => {
     if (d && d.judge) { judgeState = "on"; $("aiNote").hidden = false; }
