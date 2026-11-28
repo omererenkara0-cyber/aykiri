@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
-  Rooms, RoomError, pointsFor, scoreRound, ROOM_LIMITS, CODE_ALPHABET, NOVEL_POINTS,
+  Rooms, RoomError, pointsForAnswer, scoreRound, ROOM_LIMITS, CODE_ALPHABET, NOVEL_POINTS,
 } from "../src/rooms.js";
 
 const POOL = [
@@ -43,12 +43,14 @@ const err = (fn, status, code) => {
   assert.fail("hata bekleniyordu");
 };
 
-test("oda: puan tablosu", () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(pointsFor), [20, 19, 18, 17, 16, 15, 14, 13]);
-  assert.equal(pointsFor(0), 0);
-  for (let n = 1; n <= 20; n += 1) assert.equal(pointsFor(n), 21 - n, `${n} kişide ${pointsFor(n)} m`);
-  assert.equal(pointsFor(21), 0);
-  assert.equal(pointsFor(40), 0);
+test("oda: puan cevabın yazılma ihtimaline bağlı", () => {
+  assert.equal(pointsForAnswer(0.2, 1), 20, "sürünün neredeyse hiç yazmadığı cevap");
+  assert.equal(pointsForAnswer(9.1, 1), 11);
+  assert.equal(pointsForAnswer(26.4, 1), 0, "herkesin ilk yazdığı cevap");
+  assert.equal(pointsForAnswer(9.1, 3), 9, "lobide iki arkadaş da aynı cevabı verdi");
+  assert.equal(pointsForAnswer(0.2, 4), 17);
+  assert.equal(pointsForAnswer(null, 1), NOVEL_POINTS, "sürünün listesinde olmayan cevap");
+  for (let n = 1; n <= 5; n += 1) assert.ok(pointsForAnswer(5, n) >= 0);
 });
 
 test("oda: oda kodu okunaklı harflerden oluşur", () => {
@@ -62,12 +64,12 @@ test("oda: oda kodu okunaklı harflerden oluşur", () => {
 test("oda: aynı cevabı verenler puanı paylaşır", () => {
   const players = [{ id: "a", name: "Ada" }, { id: "b", name: "Bora" }, { id: "c", name: "Cem" }];
   const answers = new Map([
-    ["a", { kind: "ok", key: "elma", word: "elma", text: "elma" }],
-    ["b", { kind: "ok", key: "elma", word: "Elma", text: "Elma" }],
-    ["c", { kind: "ok", key: "dut", word: "dut", text: "dut" }],
+    ["a", { kind: "ok", key: "elma", word: "elma", text: "elma", share: 1.5 }],
+    ["b", { kind: "ok", key: "elma", word: "Elma", text: "Elma", share: 1.5 }],
+    ["c", { kind: "ok", key: "dut", word: "dut", text: "dut", share: 0.9 }],
   ]);
   const rows = scoreRound(players, answers);
-  assert.deepEqual(rows.map((r) => [r.name, r.points, r.group]), [["Cem", 20, 1], ["Ada", 19, 2], ["Bora", 19, 2]]);
+  assert.deepEqual(rows.map((r) => [r.name, r.points, r.group]), [["Cem", 19, 1], ["Ada", 18, 2], ["Bora", 18, 2]]);
 });
 
 test("oda: cevapsız 0 alır, listede olmayan cevap küçük pay alır, reddedilen 0", () => {
@@ -104,15 +106,18 @@ test("oda: kur, katıl, cevapla, açıklama ve final", async () => {
   assert.equal(snap.questionCount, 2);
   assert.ok(snap.question.length > 0);
 
-  // İkisi aynı cevabı verirse 19'ar metre.
+  // Nadir cevabı ikisi de verirse: 20 m taban, aynı cevap için 1 m eksişle 19'ar metre.
   const q = POOL.find((p) => p.q === snap.question);
-  const same = q.crowd[0][0];
+  const same = q.rare[0];
   await rooms.answer(host.code, host.playerId, host.token, same);
   snap = await rooms.answer(host.code, guest.playerId, guest.token, same.toUpperCase());
   assert.equal(snap.phase, "reveal", "herkes cevaplayınca hemen açıklama");
   assert.equal(snap.lastRound.rows.length, 2);
-  assert.deepEqual(snap.lastRound.rows.map((r) => r.points), [19, 19]);
-  assert.deepEqual(snap.players.map((p) => p.total), [19, 19]);
+  for (const r of snap.lastRound.rows) assert.equal(r.points, pointsForAnswer(r.share, r.group));
+  const first = snap.lastRound.rows.map((r) => r.points);
+  assert.equal(first[0], first[1], "ikisi aynı cevabı verdi");
+  assert.ok(first[0] > 0, "nadir cevap puan getirir");
+  assert.deepEqual(snap.players.map((p) => p.total).sort((a, b) => a - b), first.slice().sort((a, b) => a - b));
   assert.equal(snap.lastRound.index, 1);
 
   // Açıklama süresi geçince sıradaki soru gelir.
@@ -121,18 +126,23 @@ test("oda: kur, katıl, cevapla, açıklama ve final", async () => {
   assert.equal(snap.phase, "question");
   assert.equal(snap.qIndex, 2);
 
-  // İkinci soruda cevaplar farklıysa 20'şer metre.
+  // İkinci soruda popüler cevap 0 m, nadir cevap 20 m.
   const q2 = POOL.find((p) => p.q === snap.question);
   await rooms.answer(host.code, host.playerId, host.token, q2.crowd[0][0]);
   await rooms.answer(host.code, guest.playerId, guest.token, q2.rare[0]);
   snap = rooms.state(host.code, host.playerId, host.token);
-  assert.deepEqual(snap.lastRound.rows.map((r) => r.points), [20, 20]);
+  const hostRow = snap.lastRound.rows.find((r) => r.playerId === host.playerId);
+  const guestRow = snap.lastRound.rows.find((r) => r.playerId === guest.playerId);
+  assert.equal(hostRow.points, 0, "herkesin ilk yazdığı cevap puan getirmez");
+  assert.ok(guestRow.points > 0, "nadir cevap puan getirir");
+  assert.equal(hostRow.share, q2.crowd[0][1]);
 
   // Son sorudan sonra final.
   tick(5_000);
   snap = rooms.state(host.code, guest.playerId, guest.token);
   assert.equal(snap.phase, "final");
-  assert.deepEqual(snap.final.map((p) => p.total).sort(), [39, 39]);
+  const expected = [first[0] + hostRow.points, first[1] + guestRow.points].sort((a, b) => a - b);
+  assert.deepEqual(snap.final.map((p) => p.total).sort((a, b) => a - b), expected);
   assert.ok(snap.final.every((p) => p.tier.length > 0));
 });
 

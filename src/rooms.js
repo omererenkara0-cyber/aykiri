@@ -8,7 +8,7 @@
 // Puanlama odadaki gerçek oyunculara göre: aynı cevabı veren kaç kişi varsa o kadar az metre.
 
 import { randomInt, randomBytes, randomUUID } from "node:crypto";
-import { MAX_PER_QUESTION, buildAnswerIndex, matchAnswer, norm, tierOf } from "./core.js";
+import { MAX_PER_QUESTION, buildAnswerIndex, matchAnswer, metersForShare, norm, tierOf } from "./core.js";
 import { POOL, QUESTIONS_PER_GAME, randomQuestions } from "./questions.js";
 
 export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // I, O, 0, 1 yok
@@ -27,11 +27,16 @@ export const ROOM_LIMITS = {
 /** Sürünün listesinde olmayan ama soruya uyan cevap; tek kişiye yakın sayılır. */
 export const NOVEL_POINTS = 10;
 
-/** Aynı cevabı veren oyuncu sayısı → kazanılan metre (birer metrelik kademeler). */
-export function pointsFor(count) {
-  const n = Math.floor(Number(count) || 0);
-  if (n <= 0) return 0;
-  return Math.max(0, MAX_PER_QUESTION + 1 - n);
+/**
+ * Cevabın sürüde yazılma ihtimali (%) → kazanılan metre.
+ * Sürünün %1'i yazıyorsa 19 m, %20'si yazıyorsa 0 m; lobide aynı cevabı veren her
+ * arkadaş 1 m daha götürür.
+ */
+export function pointsForAnswer(share, sameAnswerCount = 1) {
+  const n = Math.max(1, Math.floor(Number(sameAnswerCount) || 1));
+  const known = share !== null && share !== undefined && Number.isFinite(Number(share));
+  const base = known ? metersForShare(share) : NOVEL_POINTS;
+  return Math.max(0, base - (n - 1));
 }
 
 export class RoomError extends Error {
@@ -86,7 +91,17 @@ export function scoreRound(players, answers) {
       return { playerId: p.id, name: p.name, answer: a.text, points: 0, status: a.kind, note: a.note || "", group: 0 };
     }
     const group = groups.get(a.key).length;
-    return { playerId: p.id, name: p.name, answer: a.word || a.text, points: pointsFor(group), status: "ok", note: "", group };
+    const share = Number.isFinite(a.share) ? a.share : null;
+    return {
+      playerId: p.id,
+      name: p.name,
+      answer: a.word || a.text,
+      points: pointsForAnswer(share, group),
+      share,
+      status: "ok",
+      note: "",
+      group,
+    };
   });
 
   rows.sort((a, b) => b.points - a.points || a.name.localeCompare(b.name, "tr"));
@@ -269,7 +284,7 @@ export class Rooms {
 
   #judgeOne(text, question) {
     const m = matchAnswer(text, question, { index: this.#index });
-    if (m.kind === "crowd") return { kind: "ok", key: norm(m.word), word: m.word };
+    if (m.kind === "crowd") return { kind: "ok", key: norm(m.word), word: m.word, share: m.share };
     if (m.kind === "unknown") {
       return { kind: "unknown", key: norm(text), word: text, note: "Sürünün listesinde yok, kimse de demedi." };
     }
@@ -281,7 +296,8 @@ export class Rooms {
     try {
       const v = await this.#judge(question.q, text);
       if (!v || !v.ok || !v.fits) return null;
-      return { kind: "ok", key: norm(text), word: text };
+      const share = Number.isFinite(v.share) ? v.share : null;
+      return { kind: "ok", key: norm(text), word: text, share };
     } catch {
       return null;
     }

@@ -4,7 +4,7 @@
 // fazına göre ekranı çizer ve host eylemlerini gönderir. Kimlik sekme başına (sessionStorage)
 // saklanır: sayfa yenilenirse aynı oyuncu olarak devam edilir, yeni sekme temiz başlar.
 
-import { tierOf, metersText } from "./core.js?v=8";
+import { tierOf, metersText } from "./core.js?v=9";
 
 // Oda API'si: site kendi sunucusundaysa aynı köken, statik barındırmadaysa uzak sunucu.
 const REMOTE_BASE = "https://aykiri-7zu1.onrender.com";
@@ -356,8 +356,9 @@ function renderEntry(code = "") {
   $("roomBody").innerHTML = `
     <p class="eyebrow">arkadaşlarla</p>
     <h2 class="rtitle">Oda kur ya da koda katıl</h2>
-    <p class="note">Aynı 5 soru, aynı süre. Aynı cevabı verenler puanı paylaşır:
-      kimseyle aynı şeyi söylemezsen 20 metre senin.</p>
+    <p class="note">Aynı 5 soru, aynı süre. Puan cevabın sürüde ne kadar yaygın olduğuna bağlı:
+      sürünün pek aklına gelmeyen cevap 20'ye yakın, hep söylenen cevap 0'a yakın.
+      Lobide aynı cevabı veren her arkadaşın 1 metre götürür.</p>
     ${roomsReady === false ? `<p class="msg bad">Oda sunucusuna şu an ulaşılamıyor. Yeniden deniyorum…
       Tek kişilik oyun bu arada çalışıyor.</p>` : ""}
     ${roomsReady === null && wake ? `<p class="note waking">Oda sunucusuna bağlanılıyor…</p>` : ""}
@@ -607,6 +608,8 @@ async function sendAnswer() {
   }
 }
 
+const trNum = (n) => Number(n).toLocaleString("tr-TR", { maximumFractionDigits: 1 });
+
 function renderReveal() {
   const round = snap.lastRound;
   const rows = (round ? round.rows : [])
@@ -615,9 +618,10 @@ function renderReveal() {
       const label = r.status === "timeout" ? "—" : esc(r.answer);
       const pts = r.points > 0 ? `+${metersText(r.points)} m` : "0 m";
       const cls = r.points >= 15 ? "best" : r.points > 0 ? "mid" : "none";
+      const share = typeof r.share === "number" ? `<span class="rshare">sürünün %${trNum(r.share)}'i yazıyor</span>` : "";
       return `<li class="rrow${mine}">
         <span class="rname">${esc(r.name)}</span>
-        <span class="rans${r.status === "ok" || r.status === "novel" ? "" : " dim"}">${label}</span>
+        <span class="rans${r.status === "ok" || r.status === "novel" ? "" : " dim"}">${label}${share}</span>
         <span class="rm ${cls}">${pts}</span>
       </li>`;
     })

@@ -37,9 +37,10 @@ herkese gelir; cevaplar tur bitince birlikte açılır.
    kendiliğinden geçer.
 4. Sonuç ekranında sıralama ve herkesin türü görünür; **Yeni tur** aynı odada yeniden başlatır.
 
-Puanlama tek kişilik oyunla aynı mantıkta: kimsenin vermediği cevap 20 m, aynı cevabı verenler
-puanı paylaşır (iki kişi aynı cevabı verdiyse 15 m). Odada sürünün listesinde olmayan ama soruya
-uyan cevap 10 m sayılır; başka bir sorunun cevabı reddedilir. Metreler tur boyunca toplanır.
+Puanlama tek kişilik oyunla aynı mantıkta: cevabın sürüde **yazılma ihtimali** metreyi belirler
+(sürünün %1'i yazıyorsa 19-20 m, %9'u yazıyorsa 11 m, %26'sı yazıyorsa 0 m). Lobide aynı cevabı veren
+her arkadaş 1 m daha götürür, böylece kalabalık cevap ödüllendirilmez. Sürünün listesinde olmayan
+ama soruya uyan cevap 10 m sayılır; başka bir sorunun cevabı reddedilir. Metreler tur boyunca toplanır.
 
 Odalar bellekte tutulur; süreç yeniden başlarsa odalar silinir. Boş odalar kendiliğinden
 temizlenir, oda sahibi çıkarsa yönetim en eski oyuncuya geçer. Kimlik sekme başına saklanır,

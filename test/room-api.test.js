@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createServer } from "../server.js";
 import { POOL } from "../src/questions.js";
+import { pointsForAnswer } from "../src/rooms.js";
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -27,7 +28,7 @@ const state = (app, code, p) => app.get(`/api/rooms/${code}?pid=${p.playerId}&to
 function answerFor(questionText) {
   const q = POOL.find((x) => x.q === questionText);
   assert.ok(q, `soru havuzda bulunamadı: ${questionText}`);
-  return q.crowd[0][0];
+  return q.crowd[q.crowd.length - 1];
 }
 
 test("oda API: kur, katıl, oyna, final", async (t) => {
@@ -58,13 +59,14 @@ test("oda API: kur, katıl, oyna, final", async (t) => {
   assert.equal(started.body.qIndex, 1);
   assert.equal(started.body.questionCount, 5);
 
+  let total = 0;
   // 5 soruyu iki oyuncuyla oyna
   for (let i = 1; i <= 5; i++) {
     const q = await state(app, code, host.body);
     assert.equal(q.body.phase, "question");
     assert.equal(q.body.qIndex, i);
 
-    const word = answerFor(q.body.question);
+    const [word, share] = answerFor(q.body.question);
     const a1 = await app.post(`/api/rooms/${code}/answer`, { pid: host.body.playerId, token, answer: word });
     assert.equal(a1.status, 200);
 
@@ -73,7 +75,14 @@ test("oda API: kur, katıl, oyna, final", async (t) => {
     assert.equal(a2.body.phase, "reveal", "iki cevap gelince açıklama başlar");
     assert.equal(a2.body.lastRound.index, i);
     assert.equal(a2.body.lastRound.rows.length, 2);
-    assert.deepEqual(a2.body.lastRound.rows.map((r) => r.points), [19, 19]);
+    const rows = a2.body.lastRound.rows;
+    assert.equal(rows.length, 2);
+    for (const r of rows) {
+      assert.equal(r.points, pointsForAnswer(r.share, 2), "puan cevabın yazılma ihtimalinden gelir");
+      assert.ok(r.points >= 0 && r.points <= 20);
+    }
+    assert.equal(rows[0].points, rows[1].points, "ikisi de aynı cevabı verdi");
+    total += rows[0].points;
 
     if (i < 5) {
       await sleep(450);
@@ -87,7 +96,7 @@ test("oda API: kur, katıl, oyna, final", async (t) => {
   const final = await state(app, code, guest.body);
   assert.equal(final.body.phase, "final");
   assert.equal(final.body.final.length, 2);
-  assert.equal(final.body.final[0].total, 95);
+  assert.equal(final.body.final[0].total, total);
   assert.ok(final.body.final[0].tier.length > 0);
 });
 
