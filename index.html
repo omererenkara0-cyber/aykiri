@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>AYKIRI · Sürüden kaç, kendi cevabını ver</title>
+<meta name="description" content="AYKIRI: Türkçe kelime oyunu. Herkesin aklına gelen cevabı verirsen sürüde kalırsın; kimsenin düşünmediği cevap seni sürüden uzaklaştırır. Her tur 5 soru.">
+<meta name="theme-color" content="#3f6a4c">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="scene" aria-hidden="true"></canvas>
+
+<header id="hud" class="panel" hidden>
+  <div class="hudrow">
+    <span id="modeTag" class="tag">AYKIRI</span>
+    <span id="qcount" class="tag ghost">SORU 1/5</span>
+  </div>
+  <div class="distrow">
+    <strong id="dist">0</strong><span class="unit">m</span>
+    <span id="distHint" class="hint"></span>
+  </div>
+  <div class="track" aria-hidden="true">
+    <div id="fill"></div>
+    <i class="tick" style="left:50%"></i>
+    <i class="tick" style="left:80%"></i>
+  </div>
+</header>
+
+<section id="dock" class="panel" hidden>
+  <p id="question" class="q"></p>
+  <form id="form" autocomplete="off" novalidate>
+    <input id="answer" maxlength="40" placeholder="Cevabını yaz…" aria-label="Cevabın" autocapitalize="off" spellcheck="false">
+    <button id="send" type="submit">Gönder</button>
+  </form>
+  <div id="timer" class="timer" aria-hidden="true"><div id="timerFill"></div></div>
+  <p id="msg" class="msg" aria-live="polite"></p>
+</section>
+
+<div id="intro" class="screen">
+  <div class="card intro-card">
+    <p class="eyebrow">kelime oyunu</p>
+    <h1>AYKIRI</h1>
+    <p class="lead">
+      Herkesin aklına gelen cevabı verirsen <b>sürüde kalırsın</b>.
+      Sürüden uzaklaşmak için kimsenin düşünmediği cevabı bulman gerek.
+    </p>
+    <ol class="rules">
+      <li>Her turda 5 soru, soru başına 30 saniye.</li>
+      <li>Cevabın sürüde ne kadar az kişide varsa o kadar <b>metre</b> kazanırsın (soru başına en çok 20 m).</li>
+      <li>Sürü yalnızca tanıdığı cevapları sayar: bilindik ama az söylenen bir şey bul.</li>
+      <li>50 metrede sürüden kaçarsın, 80 metrede <b>Kara Koyun</b> olursun.</li>
+    </ol>
+    <div class="actions">
+      <button id="play" class="btn primary" type="button">Oyna</button>
+    </div>
+    <p id="statsLine" class="stats"></p>
+  </div>
+</div>
+
+<div id="result" class="screen" hidden>
+  <div class="card result-card">
+    <p id="rTag" class="eyebrow">TUR</p>
+    <h2 id="rTitle">Sürünün İçinde</h2>
+    <div class="bigd"><strong id="rMeters">0</strong><span>m</span></div>
+    <div id="rBars" class="bars" aria-hidden="true"></div>
+    <p id="rLine" class="lead small"></p>
+    <ul id="rRows" class="rows"></ul>
+    <p id="rNote" class="note"></p>
+    <div class="actions">
+      <button id="again" class="btn primary" type="button">Tekrar oyna</button>
+      <button id="home" class="btn ghost" type="button">Ana ekran</button>
+    </div>
+  </div>
+</div>
+
+<script type="module" src="src/app.js"></script>
+</body>
+</html>
