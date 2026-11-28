@@ -9,6 +9,9 @@ const $ = (id) => document.getElementById(id);
 const QN = QUESTIONS_PER_GAME;
 const SECONDS = 30;
 const STATS_KEY = "aykiri.stats";
+const JUDGE_TRIES = 2;      // soru başına dil modeline en fazla kaç soru
+const JUDGE_TIMEOUT = 9000; // ms; sunucu tarafı da en fazla ~7 sn bekler
+const RETRY = " Süre bitmeden başka bir cevap dene!";
 
 const store = {
   get(key, fallback) {
@@ -39,7 +42,11 @@ const S = {
   round: 1,
   timer: null,
   deadline: 0,
+  timerTotal: SECONDS,
+  judgeTries: 0,
 };
+
+let judgeState = "unknown"; // unknown | on | off (sunucuda yargıç var mı)
 
 /* ---------------- menü ---------------- */
 
@@ -92,6 +99,7 @@ function loadQuestion() {
   $("send").disabled = false;
   $("msg").classList.remove("bad", "good");
   $("msg").textContent = "Aklına ilk geleni değil, kimsenin düşünmediğini yaz.";
+  S.judgeTries = 0;
   startTimer(SECONDS);
   renderHud();
   if (!isTouch()) $("answer").focus();
@@ -99,14 +107,15 @@ function loadQuestion() {
 
 function isTouch() { return window.matchMedia("(hover: none)").matches; }
 
-function startTimer(seconds) {
+function startTimer(seconds, total = SECONDS) {
   stopTimer();
+  S.timerTotal = total;
   S.deadline = performance.now() + seconds * 1000;
-  $("timerFill").style.width = "100%";
-  $("timer").classList.remove("low");
+  $("timerFill").style.width = `${(seconds / total) * 100}%`;
+  $("timer").classList.toggle("low", seconds <= 10);
   S.timer = setInterval(() => {
     const left = Math.max(0, (S.deadline - performance.now()) / 1000);
-    $("timerFill").style.width = `${(left / seconds) * 100}%`;
+    $("timerFill").style.width = `${(left / S.timerTotal) * 100}%`;
     $("timer").classList.toggle("low", left <= 10);
     if (left <= 0) {
       stopTimer();
@@ -118,6 +127,21 @@ function startTimer(seconds) {
 function stopTimer() {
   if (S.timer) clearInterval(S.timer);
   S.timer = null;
+}
+
+/** Kalan süreyi döndürür ve sayacı durdurur (yargıç beklerken süre işlemesin). */
+function pauseTimer() {
+  const left = S.deadline ? Math.max(0, (S.deadline - performance.now()) / 1000) : SECONDS;
+  stopTimer();
+  return left;
+}
+
+/** Sayacı kalan süreyle yeniden başlatır; süre bittiyse tur ilerler. */
+function resumeTimer(seconds) {
+  if (S.over) return false;
+  if (seconds <= 0.4) { timedOut(); return true; }
+  startTimer(seconds, S.timerTotal);
+  return false;
 }
 
 async function timedOut() {
@@ -142,34 +166,100 @@ async function submitAnswer() {
   const q = S.qs[S.i];
   const m = matchAnswer(raw, q);
 
-  const retry = " Süre bitmeden başka bir cevap dene!";
-  if (m.kind === "reject") { rejectAnswer(`“${raw}” olmadı. ${m.reason}${retry}`); return; }
-  if (m.kind === "invalid") { rejectAnswer(`“${raw}” kabul edilmedi. ${m.reason}${retry}`); return; }
-  if (m.kind === "unknown") {
-    rejectAnswer(`“${raw}” sürünün dağarcığında yok. Bilindik ama az söylenen bir cevap dene.`);
-    return;
-  }
+  if (m.kind === "reject") { rejectAnswer(`“${raw}” olmadı. ${m.reason}${RETRY}`); return; }
+  if (m.kind === "invalid") { rejectAnswer(`“${raw}” kabul edilmedi. ${m.reason}${RETRY}`); return; }
+  if (m.kind === "unknown") { await askHerd(raw, q); return; }
   if (m.kind !== "crowd") return;
 
   S.busy = true;
   stopTimer();
+  await accept(m.word, m.share, "");
+}
+
+/** Yerel listenin tanımadığı cevabı dil modeline sorar; yargıç yoksa eski davranış. */
+async function askHerd(raw, q) {
+  const localMsg = `“${raw}” sürünün dağarcığında yok. Bilindik ama az söylenen bir cevap dene.`;
+  if (judgeState === "off" || S.judgeTries >= JUDGE_TRIES) { rejectAnswer(localMsg); return; }
+
+  S.judgeTries += 1;
+  const left = pauseTimer();
+  S.busy = true;
+  $("answer").disabled = true;
+  $("send").disabled = true;
+  setMsg("Sürü bunu tanımadı, bir bilene soruyor…", "");
+
+  const verdict = await askJudge(q.q, raw);
+  if (!verdict) {
+    if (!releaseInput(left)) rejectAnswer(localMsg);
+    return;
+  }
+  if (!verdict.fits) {
+    if (!releaseInput(left)) rejectAnswer(`“${raw}” bu soruya uymuyor.${sentence(verdict.note)}${RETRY}`);
+    return;
+  }
+  await accept(raw, verdict.share, verdict.note, true);
+}
+
+async function askJudge(question, answer) {
+  if (judgeState === "off") return null;
+  try {
+    const res = await fetch("/api/judge", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question, answer }),
+      signal: AbortSignal.timeout(JUDGE_TIMEOUT),
+    });
+    if (!res.ok) { judgeState = "off"; return null; }
+    const data = await res.json();
+    if (!data || !data.ok) { judgeState = "off"; return null; }
+    judgeState = "on";
+    return data;
+  } catch {
+    judgeState = "off";
+    return null;
+  }
+}
+
+/** Girdiyi açar, sayacı devam ettirir. Süre bittiyse true döner. */
+function releaseInput(left) {
+  S.busy = false;
+  $("answer").disabled = false;
+  $("send").disabled = false;
+  const ended = resumeTimer(left);
+  if (!ended) $("answer").focus();
+  return ended;
+}
+
+/** Serbest metni cümleye çevirir: büyük harf + son nokta. */
+function sentence(text) {
+  const s = String(text || "").trim().replace(/\s+/g, " ");
+  if (!s) return "";
+  const cap = s.charAt(0).toLocaleUpperCase("tr") + s.slice(1);
+  return /[.!?…]$/.test(cap) ? ` ${cap}` : ` ${cap}.`;
+}
+
+/** Kabul edilen cevabı işler. Çağıran taraf S.busy = true yapmış ve sayacı durdurmuş olmalı. */
+async function accept(word, share, note = "", judged = false) {
   $("answer").disabled = true;
   $("send").disabled = true;
   setMsg("Sürü düşünüyor…", "");
   await sleep(340);
 
-  const meters = metersForShare(m.share);
+  const q = S.qs[S.i];
+  const meters = metersForShare(share);
   const total = Math.round((S.total + meters) * 10) / 10;
   S.total = total;
-  S.per.push({ q: q.q, word: m.word, meters, share: m.share, timeout: false });
+  S.per.push({ q: q.q, word, meters, share, timeout: false });
 
   scene.setTarget(total, false);
   scene.hop();
   scene.pop(`+${metersText(meters)} m`, meters >= 12 ? "#f2d17a" : meters >= 4 ? "#e9b23c" : "#cfc6ad");
 
-  const shareText = String(m.share).replace(".", ",");
-  setMsg(`“${m.word}”: sürünün %${shareText}'i de bunu dedi. ${crowdLine(m.share)} +${metersText(meters)} m`,
-    meters >= 4 ? "good" : "");
+  const shareText = String(share).replace(".", ",");
+  const head = judged
+    ? `“${word}”: sürü bunu tanıdı (%${shareText}).${sentence(note)}`
+    : `“${word}”: sürünün %${shareText}'i de bunu dedi.`;
+  setMsg(`${head} ${crowdLine(share)} +${metersText(meters)} m`, meters >= 4 ? "good" : "");
 
   renderHud();
   await sleep(1500);
@@ -303,6 +393,13 @@ $("home").addEventListener("click", () => { renderMenu(); showScreen("intro"); }
 addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.screen === "result") { renderMenu(); showScreen("intro"); }
 });
+
+fetch("/health")
+  .then((r) => r.json())
+  .then((d) => {
+    if (d && d.judge) { judgeState = "on"; $("aiNote").hidden = false; }
+  })
+  .catch(() => { /* statik sunucu: yerel yargıç yeter */ });
 
 renderMenu();
 renderHud();
