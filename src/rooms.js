@@ -8,7 +8,7 @@
 // Puanlama odadaki gerçek oyunculara göre: aynı cevabı veren kaç kişi varsa o kadar az metre.
 
 import { randomInt, randomBytes, randomUUID } from "node:crypto";
-import { matchAnswer, norm, tierOf } from "./core.js";
+import { buildAnswerIndex, matchAnswer, norm, tierOf } from "./core.js";
 import { POOL, QUESTIONS_PER_GAME, randomQuestions } from "./questions.js";
 
 export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // I, O, 0, 1 yok
@@ -23,6 +23,11 @@ export const ROOM_LIMITS = {
   roomTtlMs: 3 * 60 * 60 * 1000, // 3 saat dokunulmayan oda silinir
   maxRooms: 400,
 };
+
+/** Sürünün listesinde olmayan ama geçerli cevap; en iyi ihtimalle tek kişiye yakın sayılır. */
+export const NOVEL_POINTS = 12;
+/** Başka bir sorunun cevabı gibi görünen cevap. */
+export const MISPLACED_POINTS = 6;
 
 /** Aynı cevabı veren oyuncu sayısı → kazanılan metre. */
 export function pointsFor(count) {
@@ -75,6 +80,10 @@ export function scoreRound(players, answers) {
   const rows = players.map((p) => {
     const a = get(p.id);
     if (!a) return { playerId: p.id, name: p.name, answer: "", points: 0, status: "timeout", note: "Süre doldu", group: 0 };
+    if (a.kind === "unknown") {
+      const points = a.elsewhere ? MISPLACED_POINTS : NOVEL_POINTS;
+      return { playerId: p.id, name: p.name, answer: a.text, points, status: "novel", note: a.note || "", group: 0 };
+    }
     if (a.kind !== "ok") {
       return { playerId: p.id, name: p.name, answer: a.text, points: 0, status: a.kind, note: a.note || "", group: 0 };
     }
@@ -93,6 +102,7 @@ export class Rooms {
   #revealMs;
   #judge;
   #pool;
+  #index;
   #perGame;
   #lastSweep = 0;
 
@@ -103,6 +113,7 @@ export class Rooms {
     this.#judge = judge;
     this.#pool = pool;
     this.#perGame = perGame;
+    this.#index = buildAnswerIndex(pool);
   }
 
   get size() {
@@ -259,9 +270,17 @@ export class Rooms {
   }
 
   #judgeOne(text, question) {
-    const m = matchAnswer(text, question);
+    const m = matchAnswer(text, question, { index: this.#index });
     if (m.kind === "crowd") return { kind: "ok", key: norm(m.word), word: m.word };
-    if (m.kind === "unknown") return { kind: "unknown", key: norm(text), word: text, note: "Sürü bu cevabı tanımıyor." };
+    if (m.kind === "unknown") {
+      return {
+        kind: "unknown",
+        key: norm(text),
+        word: text,
+        elsewhere: !!m.elsewhere,
+        note: m.elsewhere ? "Başka bir sorunun cevabı gibi görünüyor." : "Sürünün listesinde yok, kimse de demedi.",
+      };
+    }
     if (m.kind === "reject") return { kind: "reject", key: norm(text), word: text, note: m.reason || "" };
     return { kind: "invalid", key: norm(text), word: text, note: m.reason || "Cevap gibi görünmüyor." };
   }

@@ -446,7 +446,7 @@ function renderReveal() {
       const cls = r.points >= 15 ? "best" : r.points > 0 ? "mid" : "none";
       return `<li class="rrow${mine}">
         <span class="rname">${esc(r.name)}</span>
-        <span class="rans${r.status === "ok" ? "" : " dim"}">${label}</span>
+        <span class="rans${r.status === "ok" || r.status === "novel" ? "" : " dim"}">${label}</span>
         <span class="rm ${cls}">${pts}</span>
       </li>`;
     })

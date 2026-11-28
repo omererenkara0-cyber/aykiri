@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 
 import {
   norm, levenshtein, plausible, matchAnswer, answerEntries, metersForShare, crowdLine, tierOf,
-  metersText, missingTo, MAX_PER_QUESTION, HERD_ESCAPE, BLACK_SHEEP,
+  metersText, missingTo, metersForMatch, buildAnswerIndex, stem, tokenKey,
+  MAX_PER_QUESTION, HERD_ESCAPE, BLACK_SHEEP, NOVEL_METERS, MISPLACED_METERS,
 } from "../src/core.js";
 import { POOL, randomQuestions, QUESTIONS_PER_GAME } from "../src/questions.js";
 
@@ -98,6 +99,44 @@ test("matchAnswer: sürünün tanımadığı cevap kabul edilmez", () => {
 
   const z = matchAnswer("Zürafa", POOL.find((q) => q.id === "kis-giysisi"));
   assert.equal(z.kind, "unknown");
+});
+
+test("stem / tokenKey: Türkçe çekim ekleri kırpılır", () => {
+  const pairs = [["peyniri", "peynir"], ["elmalar", "elma"], ["muzu", "muz"], ["kediler", "kedi"], ["kaşarları", "kaşar"]];
+  for (const [a, b] of pairs) assert.equal(stem(a), stem(b), `${a} ~ ${b}`);
+  assert.equal(stem("tulum"), "tulum");
+  assert.equal(tokenKey("salata çoban"), tokenKey("çoban salata"));
+});
+
+test("matchAnswer: çekim eki, çoğul ve kelime sırasını affeder", () => {
+  const cheese = POOL.find((q) => q.id === "peynir");
+  assert.equal(matchAnswer("kaşarı", cheese).word, "kaşar");
+  assert.equal(matchAnswer("kaşarlar", cheese).word, "kaşar");
+  assert.equal(matchAnswer("tulum peynirleri", cheese).word, "tulum");
+
+  const salad = POOL.find((q) => q.id === "salata");
+  assert.equal(matchAnswer("salata çoban", salad).word, "çoban salata");
+});
+
+test("matchAnswer: listede olmayan cevap sıfır değil, küçük pay alır", () => {
+  const index = buildAnswerIndex(POOL);
+  const nuts = POOL.find((q) => q.id === "kuruyemis");
+  const music = POOL.find((q) => q.id === "muzik-aleti");
+
+  const fresh = matchAnswer("keçiboynuzu", nuts, { index });
+  assert.equal(fresh.kind, "unknown");
+  assert.equal(fresh.elsewhere, false);
+  assert.equal(metersForMatch(fresh), NOVEL_METERS);
+
+  // Başka bir sorunun cevabı: kategori kayması, daha az pay.
+  const stray = matchAnswer("zürafa", nuts, { index });
+  assert.equal(stray.kind, "unknown");
+  assert.equal(stray.elsewhere, true);
+  assert.equal(metersForMatch(stray), MISPLACED_METERS);
+
+  assert.equal(metersForMatch(matchAnswer("keçiboynuzu", music, { index })), NOVEL_METERS);
+  assert.equal(metersForMatch({ kind: "crowd", share: 26 }), 0);
+  assert.ok(NOVEL_METERS > MISPLACED_METERS);
 });
 
 test("matchAnswer: anlamsız girdi kabul edilmez", () => {

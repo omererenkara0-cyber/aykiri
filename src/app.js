@@ -1,8 +1,8 @@
 import {
-  matchAnswer, metersForShare, crowdLine, tierOf, metersText, missingTo,
-  HERD_ESCAPE, BLACK_SHEEP,
+  matchAnswer, metersForMatch, metersForShare, crowdLine, tierOf, metersText, missingTo,
+  buildAnswerIndex, HERD_ESCAPE, BLACK_SHEEP,
 } from "./core.js";
-import { randomQuestions, QUESTIONS_PER_GAME } from "./questions.js";
+import { POOL, randomQuestions, QUESTIONS_PER_GAME } from "./questions.js";
 import { Scene } from "./scene.js";
 import { initRooms, inviteCodeFromUrl } from "./room-ui.js";
 
@@ -31,6 +31,7 @@ const store = {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const scene = new Scene($("scene"));
+const INDEX = buildAnswerIndex(POOL);
 
 const S = {
   screen: "intro",
@@ -165,22 +166,25 @@ async function submitAnswer() {
   if (!raw) return;
 
   const q = S.qs[S.i];
-  const m = matchAnswer(raw, q);
+  const m = matchAnswer(raw, q, { index: INDEX });
 
   if (m.kind === "reject") { rejectAnswer(`“${raw}” olmadı. ${m.reason}${RETRY}`); return; }
   if (m.kind === "invalid") { rejectAnswer(`“${raw}” kabul edilmedi. ${m.reason}${RETRY}`); return; }
-  if (m.kind === "unknown") { await askHerd(raw, q); return; }
+  if (m.kind === "unknown") { await askHerd(raw, q, m); return; }
   if (m.kind !== "crowd") return;
 
   S.busy = true;
   stopTimer();
-  await accept(m.word, m.share, "");
+  await accept({ word: m.word, share: m.share });
 }
 
-/** Yerel listenin tanımadığı cevabı dil modeline sorar; yargıç yoksa eski davranış. */
-async function askHerd(raw, q) {
-  const localMsg = `“${raw}” sürünün dağarcığında yok. Bilindik ama az söylenen bir cevap dene.`;
-  if (judgeState === "off" || S.judgeTries >= JUDGE_TRIES) { rejectAnswer(localMsg); return; }
+/**
+ * Sürünün listesinde olmayan cevap: yargıç varsa payı o belirler.
+ * Yargıç yoksa cevap yine sayılır (NOVEL_METERS), böylece "listede yok" diye puan kaybı olmaz.
+ */
+async function askHerd(raw, q, m) {
+  const novel = () => novelAccept(raw, m);
+  if (judgeState === "off" || S.judgeTries >= JUDGE_TRIES) { await novel(); return; }
 
   S.judgeTries += 1;
   const left = pauseTimer();
@@ -191,14 +195,22 @@ async function askHerd(raw, q) {
 
   const verdict = await askJudge(q.q, raw);
   if (!verdict) {
-    if (!releaseInput(left)) rejectAnswer(localMsg);
+    if (!releaseInput(left)) await novel();
     return;
   }
   if (!verdict.fits) {
     if (!releaseInput(left)) rejectAnswer(`“${raw}” bu soruya uymuyor.${sentence(verdict.note)}${RETRY}`);
     return;
   }
-  await accept(raw, verdict.share, verdict.note, true);
+  await accept({ word: raw, share: verdict.share, note: verdict.note, judged: true });
+}
+
+/** Listede olmayan cevabı küçük bir payla kabul et. */
+async function novelAccept(raw, m) {
+  if (S.over || S.screen !== "play") return;
+  S.busy = true;
+  stopTimer();
+  await accept({ word: m.word || raw, share: null, meters: metersForMatch(m), elsewhere: m.elsewhere });
 }
 
 async function askJudge(question, answer) {
@@ -240,27 +252,35 @@ function sentence(text) {
 }
 
 /** Kabul edilen cevabı işler. Çağıran taraf S.busy = true yapmış ve sayacı durdurmuş olmalı. */
-async function accept(word, share, note = "", judged = false) {
+async function accept({ word, share = null, note = "", judged = false, meters, elsewhere = false }) {
   $("answer").disabled = true;
   $("send").disabled = true;
   setMsg("Sürü düşünüyor…", "");
   await sleep(340);
 
   const q = S.qs[S.i];
-  const meters = metersForShare(share);
-  const total = Math.round((S.total + meters) * 10) / 10;
+  const points = meters ?? Math.round(metersForShare(share));
+  const total = Math.round((S.total + points) * 10) / 10;
   S.total = total;
-  S.per.push({ q: q.q, word, meters, share, timeout: false });
+  S.per.push({ q: q.q, word, meters: points, share, timeout: false });
 
   scene.setTarget(total, false);
   scene.hop();
-  scene.pop(`+${metersText(meters)} m`, meters >= 12 ? "#f2d17a" : meters >= 4 ? "#e9b23c" : "#cfc6ad");
+  scene.pop(`+${metersText(points)} m`, points >= 12 ? "#f2d17a" : points >= 4 ? "#e9b23c" : "#cfc6ad");
 
-  const shareText = String(share).replace(".", ",");
-  const head = judged
-    ? `“${word}”: sürü bunu tanıdı (%${shareText}).${sentence(note)}`
-    : `“${word}”: sürünün %${shareText}'i de bunu dedi.`;
-  setMsg(`${head} ${crowdLine(share)} +${metersText(meters)} m`, meters >= 4 ? "good" : "");
+  let head;
+  if (share === null) {
+    head = elsewhere
+      ? `“${word}”: başka bir sorunun cevabı gibi, sürü yine de saydı.`
+      : `“${word}”: sürünün listesinde yok, kimse de demedi.`;
+  } else {
+    const shareText = String(share).replace(".", ",");
+    head = judged
+      ? `“${word}”: sürü bunu tanıdı (%${shareText}).${sentence(note)}`
+      : `“${word}”: sürünün %${shareText}'i de bunu dedi.`;
+  }
+  const crowd = share === null ? "" : `${crowdLine(share)} `;
+  setMsg(`${head} ${crowd}+${metersText(points)} m`, points >= 4 ? "good" : "");
 
   renderHud();
   await sleep(1500);

@@ -19,6 +19,49 @@ export function norm(value) {
     .replace(/\s+/g, " ");
 }
 
+// Türkçe çekim ekleri: "peyniri" ~ "peynir", "elmalar" ~ "elma", "muzu" ~ "muz".
+// Uzun ekler önce denenir; kök en az 3 harf kalacak şekilde kırpılır.
+const SUFFIXES = [
+  "larından", "lerinden", "larıyla", "leriyle", "larının", "lerinin", "larını", "lerini",
+  "lardan", "lerden", "ların", "lerin", "ları", "leri", "lar", "ler",
+  "ımızı", "imizi", "umuzu", "ümüzü", "ımız", "imiz", "umuz", "ümüz",
+  "ınız", "iniz", "unuz", "ünüz", "sının", "sinin", "sunun", "sünün",
+  "sından", "sinden", "sunda", "sünden", "ndan", "nden",
+  "sını", "sini", "sunu", "sünü", "nın", "nin", "nun", "nün",
+  "ımı", "imi", "umu", "ümü", "sı", "si", "su", "sü",
+  "dan", "den", "tan", "ten", "nda", "nde", "yla", "yle",
+  "lık", "lik", "luk", "lük", "sız", "siz", "suz", "süz",
+  "ya", "ye", "da", "de", "ta", "te", "ın", "in", "un", "ün",
+  "cı", "ci", "cu", "cü", "ı", "i", "u", "ü", "a", "e",
+].sort((a, b) => b.length - a.length);
+
+/**
+ * Tek kelimenin kökü: çekim eklerini sabitlenene kadar kırpar.
+ * "kediler" → "ked" ve "kedi" → "ked": tekil/çoğul aynı köke iner.
+ */
+export function stem(token) {
+  let s = token;
+  for (let pass = 0; pass < 4; pass++) {
+    const suf = SUFFIXES.find((x) => s.endsWith(x) && s.length - x.length >= 3);
+    if (!suf) break;
+    s = s.slice(0, -suf.length);
+  }
+  return s;
+}
+
+/** Kelimeleri kök + kırpıldı mı bilgisiyle ayır. */
+function parts(key) {
+  return String(key).split(" ").map((raw) => {
+    const st = stem(raw);
+    return { raw, st, cut: st !== raw };
+  });
+}
+
+/** Cevabın kelime sırasından bağımsız, köklerine indirgenmiş anahtarı. */
+export function tokenKey(key) {
+  return String(key).split(" ").map(stem).sort().join(" ");
+}
+
 const NOISE = new Set([
   "bilmiyorum", "bos", "yok", "hicbirsey", "hic", "abc", "abcd", "asdf", "asd", "qwe", "qwer",
   "test", "deneme", "xxx", "aaa", "bbb", "cevap", "pas",
@@ -90,6 +133,7 @@ export function answerEntries(q) {
     const share = Math.round(RARE_TOP * Math.pow(RARE_STEP, i) * 100) / 100;
     entries.push({ word, share, key: norm(word) });
   });
+  for (const e of entries) e.tokens = tokenKey(e.key);
   return entries;
 }
 
@@ -98,11 +142,12 @@ export function answerEntries(q) {
  * kind: "empty" | "crowd" (bilinen cevap) | "reject" (kategori dışı)
  *     | "unknown" (sürünün tanımadığı cevap) | "invalid" (cevap gibi değil)
  */
-export function matchAnswer(raw, q) {
+export function matchAnswer(raw, q, opts = {}) {
   const s = norm(raw);
   if (!s) return { kind: "empty" };
 
   const entries = answerEntries(q);
+  const sTokens = tokenKey(s);
 
   for (const e of entries) if (e.key === s) return hit(e);
 
@@ -112,13 +157,19 @@ export function matchAnswer(raw, q) {
     if (e) return hit(e);
   }
 
+  // Çekim eki farkı: "peyniri" ~ "peynir", "elmalar" ~ "elma", "muzu" ~ "muz".
+  for (const e of entries) if (e.tokens === sTokens) return hit(e, { fuzzy: true });
+
   // Kelime öbeğinin kısaltılmış/uzatılmış hâli: "yağ satarım" ~ "yağ satarım bal satarım"
   for (const e of entries) {
     if (!e.key.includes(" ") && !s.includes(" ")) continue;
-    const a = s.split(" ");
-    const b = e.key.split(" ");
-    const covers = (x, y) => x.every((t) => y.includes(t));
-    if ((covers(a, b) || covers(b, a)) && s.length >= 3) return hit(e);
+    const a = parts(s);
+    const b = parts(e.key);
+    // Kısa tarafta kırpılmış kısa kökler olmasın: "salatalık" (sal) "salata"ya kaymasın.
+    const small = a.length <= b.length ? a : b;
+    if (!small.every((p) => p.st.length >= 4 || !p.cut)) continue;
+    const covers = (x, y) => x.every((t) => y.some((u) => u.st === t.st));
+    if (covers(a, b) || covers(b, a)) return hit(e);
   }
 
   // Yazım hatası toleransı
@@ -129,22 +180,33 @@ export function matchAnswer(raw, q) {
 
   for (const r of q.reject || []) {
     const rk = norm(r);
-    if (rk && (rk === s || s.includes(rk))) {
+    if (!rk) continue;
+    if (rk === s || s.includes(rk) || tokenKey(rk) === sTokens) {
       return { kind: "reject", reason: q.rejectHint || "Bu, sorulan şeye girmiyor." };
     }
   }
 
   if (!plausible(s)) return { kind: "invalid", reason: "Bu bir cevap gibi görünmüyor." };
-  return { kind: "unknown", word: titled(raw), reason: "Sürü bu cevabı tanımıyor." };
+
+  // Listede yok: başka bir sorunun cevabıysa kategori kayması olabilir.
+  const seen = opts.index ? opts.index.get(s) : null;
+  const elsewhere = !!seen && !seen.has(q.id);
+  return {
+    kind: "unknown",
+    word: titled(raw),
+    elsewhere,
+    reason: elsewhere ? "Bu cevap başka bir soruya ait görünüyor." : "Sürü bu cevabı tanımıyor.",
+  };
 }
 
 /**
  * Kalabalık payı (%) → kazanılan metre.
- * Pay %20 ve üstü 0 m; pay sıfıra yaklaştıkça 20 m'ye yaklaşır (karekök eğrisi).
+ * Doğrusal ve anlaşılır: pay %20 ise 0 m, pay %8 ise 12 m, pay %1 ise 19 m.
+ * Böylece en nadir cevap 20 m'ye yaklaşır ve 5 soruluk turda Kara Koyun (80 m) ulaşılabilir kalır.
  */
 export function metersForShare(share, max = MAX_PER_QUESTION) {
   const s = Math.max(0, Math.min(100, Number(share) || 0));
-  const u = 1 - Math.sqrt(Math.min(1, s / 20));
+  const u = 1 - Math.min(1, s / 20);
   return Math.round(max * u * 10) / 10;
 }
 
@@ -155,6 +217,39 @@ export function crowdLine(share) {
   if (share >= 3) return "Epey koyun bunu dedi.";
   if (share >= 1) return "Sadece birkaç koyun bunu dedi.";
   return "Neredeyse kimsenin aklına gelmedi!";
+}
+
+/** Listede olmayan ama geçerli cevap: sürü tanımadı, oyuncu yine de aykırı sayılır. */
+export const NOVEL_METERS = 8;
+/** Başka bir sorunun cevabı gibi görünen cevap: küçük pay. */
+export const MISPLACED_METERS = 4;
+
+/**
+ * Eşleşme sonucu → tam sayı metre. Listede olmayan cevap sıfır değil, küçük pay alır.
+ * Tam sayı: tur özetindeki satırların toplamı ekrandaki toplamla birebir tutsun.
+ */
+export function metersForMatch(m, max = MAX_PER_QUESTION) {
+  if (!m) return 0;
+  if (m.kind === "crowd") return Math.round(metersForShare(m.share, max));
+  if (m.kind === "unknown") return m.elsewhere ? MISPLACED_METERS : NOVEL_METERS;
+  return 0;
+}
+
+/** Havuzdaki tüm cevapların ters indeksi: normalize cevap → o cevabı sayan sorular. */
+export function buildAnswerIndex(pool = []) {
+  const index = new Map();
+  const add = (word, id) => {
+    const k = norm(word);
+    if (!k) return;
+    if (!index.has(k)) index.set(k, new Set());
+    index.get(k).add(id);
+  };
+  for (const q of pool) {
+    for (const [word] of q.crowd || []) add(word, q.id);
+    for (const word of q.rare || []) add(word, q.id);
+    for (const alias of Object.keys(q.aliases || {})) add(alias, q.id);
+  }
+  return index;
 }
 
 export const TIERS = [

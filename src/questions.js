@@ -5,7 +5,7 @@ import { EXTRA } from "./questions.extra.js";
 // Her soru: { id, q, crowd: [[cevap, kalabalık payı %], ...], rare: [...], aliases?, reject?, rejectHint? }
 // "crowd" o soruya verilen cevapların yaklaşık dağılımıdır; ilk satır en popüler cevap.
 // "rare" ise bilinen ama az söylenen cevaplardır; payları sırayla düşer (en nadiri en çok metre verir).
-// Sürü yalnızca bu iki listedeki cevapları tanır: liste dışı bir cevap kabul edilmez.
+// Sürü bu iki listeyi bilir; listede olmayan mantıklı cevap da küçük payla sayılır (bkz. core.js NOVEL_METERS).
 // Bu dosya tamamen kurgusal bir kalabalık modelidir; gerçek oyuncu verisi içermez.
 
 const BASE = [
