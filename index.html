@@ -4,12 +4,63 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>AYKIRI · Sürüden kaç, kendi cevabını ver</title>
-<meta name="description" content="AYKIRI: Türkçe kelime oyunu. Herkesin aklına gelen cevabı verirsen sürüde kalırsın; kimsenin düşünmediği cevap seni sürüden uzaklaştırır. Her tur 5 soru.">
+<meta name="description" content="AYKIRI: Türkçe kelime oyunu. Herkesin aklına gelen cevabı verirsen sürüde kalırsın; kimsenin düşünmediği cevap seni sürüden uzaklaştırır. Her tur 5 soru, soru başına 30 saniye.">
+<meta name="author" content="AYKIRI">
+<meta name="robots" content="index,follow,max-image-preview:large">
 <meta name="theme-color" content="#3f6a4c">
+<meta name="color-scheme" content="dark light">
+<meta name="application-name" content="AYKIRI">
+<meta name="apple-mobile-web-app-title" content="AYKIRI">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="format-detection" content="telephone=no">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="AYKIRI">
+<meta property="og:locale" content="tr_TR">
+<meta property="og:title" content="AYKIRI · Sürüden kaç, kendi cevabını ver">
+<meta property="og:description" content="Herkesin aklına gelen cevabı verirsen sürüde kalırsın. 5 soru, 30 saniye, 50 metre: kimsenin düşünmediği cevabı bul ve sürüden kaç.">
+<meta property="og:image" content="og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="AYKIRI: sürüden kaçma kelime oyunu">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="AYKIRI · Sürüden kaç, kendi cevabını ver">
+<meta name="twitter:description" content="Herkesin aklına gelen cevabı verirsen sürüde kalırsın. 5 soru, 30 saniye, 50 metre.">
+<meta name="twitter:image" content="og-image.png">
+
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="icon" href="icon-192.png" sizes="192x192" type="image/png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="manifest" href="site.webmanifest">
 <link rel="stylesheet" href="style.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  "name": "AYKIRI",
+  "alternateName": "AYKIRI — sürüden kaçma kelime oyunu",
+  "description": "Türkçe kelime oyunu: herkesin aklına gelen cevabı verirsen sürüde kalırsın, kimsenin düşünmediği cevap seni sürüden uzaklaştırır.",
+  "inLanguage": "tr-TR",
+  "applicationCategory": "GameApplication",
+  "operatingSystem": "Any",
+  "browserRequirements": "JavaScript açık olmalı",
+  "isAccessibleForFree": true,
+  "offers": { "@type": "Offer", "price": "0", "priceCurrency": "TRY" }
+}
+</script>
 </head>
 <body>
 <canvas id="scene" aria-hidden="true"></canvas>
+
+<noscript>
+  <div class="screen">
+    <div class="card intro-card">
+      <p class="eyebrow">kelime oyunu</p>
+      <h1>AYKIRI</h1>
+      <p class="lead">Bu oyun tarayıcıda çalışır ve JavaScript'e ihtiyaç duyar. JavaScript'i açıp sayfayı yenile.</p>
+    </div>
+  </div>
+</noscript>
 
 <header id="hud" class="panel" hidden>
   <div class="hudrow">
@@ -56,6 +107,7 @@
     </div>
     <p id="statsLine" class="stats"></p>
     <p id="aiNote" class="note" hidden>Sürü, tanımadığı cevabı bir dil modeline sorar.</p>
+    <p class="foot">Ücretsiz, reklamsız, üyeliksiz. Sonuçlar yalnızca bu tarayıcıda saklanır.</p>
   </div>
 </div>
 

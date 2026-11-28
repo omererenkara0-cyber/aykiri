@@ -1,0 +1,70 @@
+# AYKIRI
+
+Sürüden kaçma kelime oyunu. Herkesin aklına gelen cevabı verirsen sürüde kalırsın; kimsenin
+düşünmediği cevabı bulursan sürüden uzaklaşırsın. Tür, isim ve tüm içerik özgün; başka bir
+oyunun kodu, görseli veya sorusu kullanılmadı.
+
+Tur: 5 soru, soru başına 30 saniye. 50 metrede sürüden kaçarsın, 80 metrede Kara Koyun olursun.
+
+## Çalıştırma
+
+```bash
+npm start               # http://localhost:3000
+npm test                # node:test, 34 test
+```
+
+Bağımlılık yok; Node 20+ yeterli.
+
+## İsteğe bağlı: dil modeli yargıcı
+
+Yerel cevap listesi bilindik cevapları sayar. Listede olmayan ama geçerli bir cevap
+(örneğin "sebze" sorusuna "kereviz") modelin onayına gider. Anahtar yoksa oyun yerel
+yargıçla çalışmaya devam eder, hiçbir şey bozulmaz.
+
+```bash
+LLM_API_KEY=... LLM_BASE_URL=https://api.openai.com/v1 LLM_MODEL=gpt-4o-mini npm start
+```
+
+`LLM_BASE_URL` OpenAI uyumlu her sunucu olabilir. Anahtar yalnızca sunucuda durur, tarayıcıya
+gitmez. İlgili uçlar: `POST /api/judge`, `GET /health`.
+
+| Değişken | Varsayılan | Açıklama |
+| --- | --- | --- |
+| `PORT` | `3000` | Dinlenecek port |
+| `LLM_API_KEY` | boş | Boşsa yargıç kapalı |
+| `LLM_BASE_URL` | `https://api.openai.com/v1` | OpenAI uyumlu uç nokta |
+| `LLM_MODEL` | `gpt-4o-mini` | Model adı |
+| `JUDGE_TIMEOUT_MS` | `7000` | Model isteği zaman aşımı |
+| `JUDGE_RATE_LIMIT` | `40` | IP başına dakikalık istek sınırı |
+
+## Yayına alma
+
+Sunucu hem statik dosyaları hem `/api/judge` ucunu sunar; tek süreç yeterli.
+
+- **Node barındırma** (Render, Fly, Railway, VPS): `npm start`, port olarak `PORT` kullanılır.
+- **Docker**: `docker build -t aykiri . && docker run -p 8080:8080 aykiri`
+- **Statik barındırma** (GitHub Pages, Netlify, Cloudflare Pages): depo kökünü yayına ver.
+  Oyun çalışır, dil modeli yargıcı devre dışı kalır (uç nokta yok), canonical etiketi eklenmez.
+
+Yayına alırken `index.html` içindeki `og:image` ve `twitter:image` alanlarını tam adres
+yapmak istersen `<meta property="og:image" content="https://alan-adin/og-image.png">`
+şeklinde güncelle. Sunucu üzerinden servis edildiğinde canonical ve `og:url` otomatik
+olarak isteğin geldiği adresten üretilir.
+
+## Yapı
+
+```
+index.html            tek sayfa: menü, HUD, soru paneli, sonuç
+404.html              bulunamayan yol için sayfa
+style.css             tüm görünüm
+og-image.png          sosyal kart (1200×630)
+icon-*.png, favicon.svg
+site.webmanifest      telefonda uygulama gibi açılır
+server.js             statik sunucu + /api/judge + /health
+src/core.js           puanlama, eşikler, cevap eşleştirme
+src/questions.js      56 özgün soru ve cevap havuzu
+src/scene.js          canvas sahne (prosedürel çizim)
+src/app.js            oyun akışı
+src/judge.js          dil modeli istemi ve yanıt ayrıştırma
+test/                 node:test dosyaları
+```

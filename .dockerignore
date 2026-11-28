@@ -1,0 +1,5 @@
+.git
+.gitignore
+test
+node_modules
+.agent_tmp

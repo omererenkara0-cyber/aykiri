@@ -190,3 +190,54 @@ test("sunucu: statik dosyaları sunar, dizin dışına çıkmayı engeller", asy
   const missing = await fetch(`${app.base}/yok.html`);
   assert.equal(missing.status, 404);
 });
+
+test("site: canonical/og:url, güvenlik başlıkları, manifest, 404 sayfası", async (t) => {
+  const app = await startApp({});
+  t.after(app.close);
+
+  const home = await fetch(`${app.base}/`, { headers: { "x-forwarded-host": "aykiri.example" } });
+  const html = await home.text();
+  assert.match(html, /<link rel="canonical" href="http:\/\/aykiri\.example\/">/);
+  assert.match(html, /<meta property="og:url" content="http:\/\/aykiri\.example\/">/);
+  assert.match(html, /<title>AYKIRI/);
+  assert.match(html, /<meta property="og:image" content="http:\/\/aykiri\.example\/og-image\.png">/);
+  assert.doesNotMatch(html, /content="og-image\.png"/);
+  assert.match(home.headers.get("content-security-policy"), /default-src 'self'/);
+  assert.equal(home.headers.get("x-content-type-options"), "nosniff");
+  assert.equal(home.headers.get("referrer-policy"), "strict-origin-when-cross-origin");
+
+  const secure = await fetch(`${app.base}/index.html`, {
+    headers: { "x-forwarded-host": "aykiri.example", "x-forwarded-proto": "https" },
+  });
+  assert.match(await secure.text(), /canonical" href="https:\/\/aykiri\.example\//);
+
+  const bogus = await fetch(`${app.base}/`, { headers: { "x-forwarded-host": "kötü host/../x" } });
+  assert.doesNotMatch(await bogus.text(), /rel="canonical"/);
+
+  const manifest = await fetch(`${app.base}/site.webmanifest`);
+  assert.equal(manifest.status, 200);
+  assert.match(manifest.headers.get("content-type"), /manifest\+json/);
+  assert.equal((await manifest.json()).short_name, "AYKIRI");
+
+  const icon = await fetch(`${app.base}/icon-192.png`);
+  assert.equal(icon.status, 200);
+  assert.match(icon.headers.get("content-type"), /image\/png/);
+  const etag = icon.headers.get("etag");
+  assert.match(etag, /^"[^"]+"$/);
+
+  const cached = await fetch(`${app.base}/icon-192.png`, { headers: { "if-none-match": etag } });
+  assert.equal(cached.status, 304);
+
+  const head = await fetch(`${app.base}/`, { method: "HEAD" });
+  assert.equal(head.status, 200);
+  assert.equal(await head.text(), "");
+
+  const nope = await fetch(`${app.base}/boyle-bir-sey-yok`);
+  assert.equal(nope.status, 404);
+  assert.match(nope.headers.get("content-type"), /text\/html/);
+  assert.match(await nope.text(), /Burada koyun yok/);
+
+  const robots = await fetch(`${app.base}/robots.txt`);
+  assert.equal(robots.status, 200);
+  assert.match(await robots.text(), /Disallow: \/api\//);
+});

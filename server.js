@@ -8,6 +8,7 @@
 
 import { createServer as createHttpServer } from "node:http";
 import { readFile, stat } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { extname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildJudgePrompt, parseJudgeReply, JUDGE_MAX_ANSWER } from "./src/judge.js";
@@ -16,6 +17,8 @@ const ROOT = fileURLToPath(new URL(".", import.meta.url));
 
 const TYPES = {
   ".html": "text/html; charset=utf-8",
+  ".webmanifest": "application/manifest+json; charset=utf-8",
+  ".txt": "text/plain; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
   ".json": "application/json; charset=utf-8",
@@ -23,6 +26,41 @@ const TYPES = {
   ".png": "image/png",
   ".ico": "image/x-icon",
 };
+
+const SECURITY = {
+  "x-content-type-options": "nosniff",
+  "referrer-policy": "strict-origin-when-cross-origin",
+  "x-frame-options": "SAMEORIGIN",
+  "content-security-policy": [
+    "default-src 'self'",
+    "img-src 'self' data:",
+    "style-src 'self' 'unsafe-inline'",
+    "script-src 'self'",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'none'",
+    "frame-ancestors 'self'",
+  ].join("; "),
+};
+
+const HOST_RE = /^[a-z0-9.-]+(:\d+)?$/i;
+
+/** İsteğin geldiği adres (proxy başlıkları varsa onlar). */
+function siteOrigin(req) {
+  const proto = String(req.headers["x-forwarded-proto"] || "http").split(",")[0].trim();
+  const host = String(req.headers["x-forwarded-host"] || req.headers.host || "").split(",")[0].trim();
+  if (!HOST_RE.test(host)) return "";
+  return `${proto === "https" ? "https" : "http"}://${host}`;
+}
+
+/** index.html'e mutlak canonical/og:url ekler, sosyal kart adresini tam yapar. */
+function withSiteUrl(html, origin) {
+  if (!origin) return html;
+  const tags = `<link rel="canonical" href="${origin}/">\n<meta property="og:url" content="${origin}/">`;
+  return html
+    .replaceAll('content="og-image.png"', `content="${origin}/og-image.png"`)
+    .replace("</head>", `${tags}\n</head>`);
+}
 
 function sendJson(res, status, data) {
   const body = JSON.stringify(data);
@@ -116,7 +154,7 @@ export function createServer(env = process.env) {
     return { ok: true, ...parsed };
   }
 
-  async function serveStatic(pathname, res) {
+  async function serveStatic(pathname, req, res) {
     let rel;
     try {
       rel = decodeURIComponent(pathname);
@@ -129,15 +167,40 @@ export function createServer(env = process.env) {
     if (!file.startsWith(ROOT)) return sendJson(res, 403, { ok: false, reason: "yol" });
 
     const info = await stat(file).catch(() => null);
-    if (!info || !info.isFile()) return sendJson(res, 404, { ok: false, reason: "yok" });
+    if (!info || !info.isFile()) return await sendNotFound(res, req);
 
-    const data = await readFile(file);
-    res.writeHead(200, {
-      "content-type": TYPES[extname(file)] || "application/octet-stream",
-      "content-length": data.length,
+    const ext = extname(file);
+    const raw = await readFile(file);
+    // Sunucu, HTML'i isteğe göre değiştirdiği için ETag ham içerikten değil son halinden üretilir.
+    const data = ext === ".html" ? Buffer.from(withSiteUrl(raw.toString("utf8"), siteOrigin(req)), "utf8") : raw;
+    const etag = `"${createHash("sha1").update(data).digest("base64url").slice(0, 20)}"`;
+    const headers = {
+      "content-type": TYPES[ext] || "application/octet-stream",
       "cache-control": "no-cache",
+      etag,
+      ...SECURITY,
+    };
+
+    if (req.headers["if-none-match"] === etag) {
+      res.writeHead(304, headers);
+      return res.end();
+    }
+
+    headers["content-length"] = data.length;
+    res.writeHead(200, headers);
+    res.end(req.method === "HEAD" ? undefined : data);
+  }
+
+  async function sendNotFound(res, req) {
+    const page = await readFile(join(ROOT, "404.html")).catch(() => null);
+    if (!page) return sendJson(res, 404, { ok: false, reason: "yok" });
+    res.writeHead(404, {
+      "content-type": "text/html; charset=utf-8",
+      "content-length": page.length,
+      "cache-control": "no-cache",
+      ...SECURITY,
     });
-    res.end(data);
+    res.end(req.method === "HEAD" ? undefined : page);
   }
 
   return createHttpServer(async (req, res) => {
@@ -170,7 +233,7 @@ export function createServer(env = process.env) {
       if (req.method !== "GET" && req.method !== "HEAD") {
         return sendJson(res, 405, { ok: false, reason: "metod" });
       }
-      return await serveStatic(url.pathname, res);
+      return await serveStatic(url.pathname, req, res);
     } catch {
       return sendJson(res, 500, { ok: false, reason: "sunucu" });
     }
