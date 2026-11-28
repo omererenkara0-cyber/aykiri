@@ -12,6 +12,7 @@ import { createHash } from "node:crypto";
 import { extname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildJudgePrompt, parseJudgeReply, JUDGE_MAX_ANSWER } from "./src/judge.js";
+import { Rooms, RoomError, ROOM_LIMITS } from "./src/rooms.js";
 
 const ROOT = fileURLToPath(new URL(".", import.meta.url));
 
@@ -107,14 +108,15 @@ export function createServer(env = process.env) {
 
   const buckets = new Map();
 
-  function allowed(ip) {
+  function allowed(ip, bucket = "judge", limit = cfg.rateLimit) {
     const now = Date.now();
-    const b = buckets.get(ip);
+    const key = `${bucket}:${ip}`;
+    const b = buckets.get(key);
     if (!b || now > b.reset) {
-      buckets.set(ip, { count: 1, reset: now + 60000 });
+      buckets.set(key, { count: 1, reset: now + 60000 });
       return true;
     }
-    if (b.count >= cfg.rateLimit) return false;
+    if (b.count >= limit) return false;
     b.count += 1;
     return true;
   }
@@ -152,6 +154,78 @@ export function createServer(env = process.env) {
     const parsed = parseJudgeReply(data?.choices?.[0]?.message?.content ?? "");
     if (!parsed) return { ok: false, reason: "cevap-cozulemedi" };
     return { ok: true, ...parsed };
+  }
+
+  const rooms = new Rooms({
+    questionMs: Number(env.ROOM_QUESTION_MS || 20000),
+    revealMs: Number(env.ROOM_REVEAL_MS || 9000),
+    judge: cfg.key ? (question, answer) => askJudge(question, answer) : null,
+  });
+
+  const ROOM_PATH = /^\/api\/rooms(?:\/([A-Za-z0-9]{4,8}))?(?:\/(join|start|answer|next|leave))?$/;
+
+  function roomFail(res, e) {
+    if (e instanceof RoomError) return sendJson(res, e.status, { ok: false, reason: e.code });
+    return sendJson(res, 500, { ok: false, reason: "sunucu" });
+  }
+
+  async function handleRooms(req, res, url) {
+    const ip = req.socket.remoteAddress || "?";
+    const m = ROOM_PATH.exec(url.pathname);
+    if (!m) return sendJson(res, 404, { ok: false, reason: "yol" });
+
+    const code = m[1] || "";
+    const action = m[2] || "";
+
+    // Oda listesi / yeni oda
+    if (!code) {
+      if (req.method !== "POST") return sendJson(res, 405, { ok: false, reason: "metod" });
+      if (!allowed(ip, "room-create", 12)) return sendJson(res, 429, { ok: false, reason: "cok-fazla-istek" });
+      const body = await readJson(req, 2048);
+      if (!body) return sendJson(res, 400, { ok: false, reason: "govde" });
+      try {
+        return sendJson(res, 200, { ok: true, ...rooms.create(body.name) });
+      } catch (e) {
+        return roomFail(res, e);
+      }
+    }
+
+    // Oyuncuya özel durum (istemci bunu düzenli aralıkla sorar)
+    if (!action) {
+      if (req.method !== "GET") return sendJson(res, 405, { ok: false, reason: "metod" });
+      if (!allowed(ip, "room-state", 3000)) return sendJson(res, 429, { ok: false, reason: "cok-fazla-istek" });
+      try {
+        const pid = url.searchParams.get("pid") || "";
+        const token = url.searchParams.get("token") || "";
+        return sendJson(res, 200, rooms.state(code, pid, token));
+      } catch (e) {
+        return roomFail(res, e);
+      }
+    }
+
+    if (req.method !== "POST") return sendJson(res, 405, { ok: false, reason: "metod" });
+
+    const limit = action === "answer" ? 120 : action === "join" ? 20 : 60;
+    if (!allowed(ip, `room-${action}`, limit)) return sendJson(res, 429, { ok: false, reason: "cok-fazla-istek" });
+
+    const body = await readJson(req, 4096);
+    if (!body) return sendJson(res, 400, { ok: false, reason: "govde" });
+    const pid = typeof body.pid === "string" ? body.pid : "";
+    const token = typeof body.token === "string" ? body.token : "";
+
+    try {
+      if (action === "join") return sendJson(res, 200, { ok: true, ...rooms.join(code, body.name) });
+      if (action === "start") return sendJson(res, 200, rooms.start(code, pid, token));
+      if (action === "answer") {
+        const text = typeof body.answer === "string" ? body.answer : "";
+        if (text.length > ROOM_LIMITS.answerMax) return sendJson(res, 400, { ok: false, reason: "cevap" });
+        return sendJson(res, 200, await rooms.answer(code, pid, token, text));
+      }
+      if (action === "next") return sendJson(res, 200, rooms.next(code, pid, token));
+      return sendJson(res, 200, { ok: true, ...rooms.leave(code, pid, token) });
+    } catch (e) {
+      return roomFail(res, e);
+    }
   }
 
   async function serveStatic(pathname, req, res) {
@@ -209,6 +283,10 @@ export function createServer(env = process.env) {
 
       if (url.pathname === "/health") {
         return sendJson(res, 200, { ok: true, judge: Boolean(cfg.key) });
+      }
+
+      if (url.pathname.startsWith("/api/rooms")) {
+        return await handleRooms(req, res, url);
       }
 
       if (url.pathname === "/api/judge") {

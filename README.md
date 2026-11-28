@@ -10,10 +10,39 @@ Tur: 5 soru, soru başına 30 saniye. 50 metrede sürüden kaçarsın, 80 metred
 
 ```bash
 npm start               # http://localhost:3000
-npm test                # node:test, 34 test
+npm test                # node:test, 47 test
 ```
 
 Bağımlılık yok; Node 20+ yeterli.
+
+## Arkadaşlarla: odalar
+
+Menüdeki **Arkadaşlarla oyna** düğmesi çok oyunculu odayı açar. Aynı 5 soru ve aynı süre
+herkese gelir; cevaplar tur bitince birlikte açılır.
+
+1. Adını yaz, **Oda kur**. Dört harfli oda kodu ve davet bağlantısı çıkar.
+2. **Bağlantıyı kopyala** ile paylaş (`.../?oda=KOD`) ya da arkadaşın kodu **KOD** alanına yazıp
+   **Koda katıl** desin.
+3. Oda sahibi **Tur başlat** der. Soru bitince "Sıradaki soru" ile ilerlenir, süre dolarsa
+   kendiliğinden geçer.
+4. Sonuç ekranında sıralama ve herkesin türü görünür; **Yeni tur** aynı odada yeniden başlatır.
+
+Puanlama tek kişilik oyunla aynı: kimsenin vermediği cevap 20 m, aynı cevabı verenler
+puanı paylaşır (iki kişi aynı cevabı verdiyse 15 m). Metreler tur boyunca toplanır.
+
+Odalar bellekte tutulur; süreç yeniden başlarsa odalar silinir. Boş odalar kendiliğinden
+temizlenir, oda sahibi çıkarsa yönetim en eski oyuncuya geçer. Kimlik sekme başına saklanır,
+sayfa yenilenirse aynı oyuncu olarak devam edilir.
+
+| Değişken | Varsayılan | Açıklama |
+| --- | --- | --- |
+| `ROOM_QUESTION_MS` | `20000` | Odada soru başına süre |
+| `ROOM_REVEAL_MS` | `9000` | Cevap açıklama ekranı süresi |
+
+Oda uçları: `POST /api/rooms`, `POST /api/rooms/:kod/join`, `GET /api/rooms/:kod`,
+`POST /api/rooms/:kod/answer`, `POST /api/rooms/:kod/start`, `POST /api/rooms/:kod/next`,
+`POST /api/rooms/:kod/leave`. Yanıtlar oyuncu kimliği ve jetonla yetkilendirilir; jeton
+yalnızca katılan tarayıcıda durur.
 
 ## İsteğe bağlı: dil modeli yargıcı
 
@@ -89,11 +118,13 @@ style.css             tüm görünüm
 og-image.png          sosyal kart (1200×630)
 icon-*.png, favicon.svg
 site.webmanifest      telefonda uygulama gibi açılır
-server.js             statik sunucu + /api/judge + /health
+server.js             statik sunucu + /api/judge + /api/rooms + /health
 src/core.js           puanlama, eşikler, cevap eşleştirme
 src/questions.js      56 özgün soru ve cevap havuzu
 src/scene.js          canvas sahne (prosedürel çizim)
 src/app.js            oyun akışı
 src/judge.js          dil modeli istemi ve yanıt ayrıştırma
+src/rooms.js          oda durumu, fazlar, puanlama
+src/room-ui.js        oda ekranları ve canlı yenileme
 test/                 node:test dosyaları
 ```

@@ -4,6 +4,7 @@ import {
 } from "./core.js";
 import { randomQuestions, QUESTIONS_PER_GAME } from "./questions.js";
 import { Scene } from "./scene.js";
+import { initRooms, inviteCodeFromUrl } from "./room-ui.js";
 
 const $ = (id) => document.getElementById(id);
 const QN = QUESTIONS_PER_GAME;
@@ -394,6 +395,23 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && S.screen === "result") { renderMenu(); showScreen("intro"); }
 });
 
+const rooms = initRooms({
+  onEnter() {
+    scene.resetScene();
+    scene.setTarget(0, true);
+  },
+  onExit() {
+    scene.resetScene();
+    scene.setTarget(0, true);
+  },
+  onTotal(meters) {
+    scene.setTarget(meters);
+    scene.setDark(meters >= BLACK_SHEEP);
+  },
+});
+
+$("roomBtn").addEventListener("click", () => rooms.open(inviteCodeFromUrl()));
+
 fetch("health")
   .then((r) => r.json())
   .then((d) => {
@@ -404,3 +422,6 @@ fetch("health")
 renderMenu();
 renderHud();
 showScreen("intro");
+
+// Davet bağlantısıyla gelindiyse doğrudan oda ekranını aç.
+if (inviteCodeFromUrl()) rooms.open(inviteCodeFromUrl());

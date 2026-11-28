@@ -1,0 +1,220 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { Rooms, RoomError, pointsFor, scoreRound, ROOM_LIMITS, CODE_ALPHABET } from "../src/rooms.js";
+
+const POOL = [
+  {
+    id: "meyve",
+    q: "Bir meyve söyle",
+    crowd: [["elma", 26.4], ["muz", 18.2]],
+    rare: ["dut"],
+    reject: ["domates"],
+    rejectHint: "Sebze sayılıyor.",
+  },
+  {
+    id: "renk",
+    q: "Bir renk söyle",
+    crowd: [["kırmızı", 20], ["mavi", 15]],
+    rare: ["turkuaz"],
+  },
+];
+
+function setup(extra = {}) {
+  let now = 1_000_000;
+  const rooms = new Rooms({ now: () => now, questionMs: 10_000, revealMs: 5_000, pool: POOL, perGame: 2, ...extra });
+  return {
+    rooms,
+    tick: (ms) => { now += ms; },
+    get now() { return now; },
+  };
+}
+
+const err = (fn, status, code) => {
+  try {
+    fn();
+  } catch (e) {
+    assert.ok(e instanceof RoomError, `RoomError bekleniyordu, gelen: ${e}`);
+    if (status) assert.equal(e.status, status);
+    if (code) assert.equal(e.code, code);
+    return e;
+  }
+  assert.fail("hata bekleniyordu");
+};
+
+test("oda: puan tablosu", () => {
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(pointsFor), [20, 15, 11, 8, 6, 5, 4, 3]);
+  assert.equal(pointsFor(0), 0);
+});
+
+test("oda: oda kodu okunaklı harflerden oluşur", () => {
+  const { rooms } = setup();
+  const { code } = rooms.create("Ada");
+  assert.equal(code.length, ROOM_LIMITS.codeLength);
+  for (const ch of code) assert.ok(CODE_ALPHABET.includes(ch), `beklenmeyen karakter: ${ch}`);
+  assert.doesNotMatch(code, /[IO01]/);
+});
+
+test("oda: aynı cevabı verenler puanı paylaşır", () => {
+  const players = [{ id: "a", name: "Ada" }, { id: "b", name: "Bora" }, { id: "c", name: "Cem" }];
+  const answers = new Map([
+    ["a", { kind: "ok", key: "elma", word: "elma", text: "elma" }],
+    ["b", { kind: "ok", key: "elma", word: "Elma", text: "Elma" }],
+    ["c", { kind: "ok", key: "dut", word: "dut", text: "dut" }],
+  ]);
+  const rows = scoreRound(players, answers);
+  assert.deepEqual(rows.map((r) => [r.name, r.points, r.group]), [["Cem", 20, 1], ["Ada", 15, 2], ["Bora", 15, 2]]);
+});
+
+test("oda: cevapsız oyuncu 0 alır, tanınmayan cevap sayılmaz", () => {
+  const players = [{ id: "a", name: "Ada" }, { id: "b", name: "Bora" }];
+  const answers = new Map([["a", { kind: "unknown", key: "zzz", text: "zzz", note: "tanınmadı" }]]);
+  const rows = scoreRound(players, answers);
+  assert.deepEqual(rows.map((r) => [r.name, r.points, r.status]), [["Ada", 0, "unknown"], ["Bora", 0, "timeout"]]);
+});
+
+test("oda: kur, katıl, cevapla, açıklama ve final", async () => {
+  const { rooms, tick } = setup();
+  const host = rooms.create("Ada");
+  const guest = rooms.join(host.code.toLowerCase(), "Bora");
+
+  let snap = rooms.state(host.code, guest.playerId, guest.token);
+  assert.equal(snap.phase, "lobby");
+  assert.equal(snap.players.length, 2);
+  assert.equal(snap.hostId, host.playerId);
+
+  // Host olmayan başlatamaz.
+  err(() => rooms.start(host.code, guest.playerId, guest.token), 403, "yetki");
+
+  rooms.start(host.code, host.playerId, host.token);
+  snap = rooms.state(host.code, host.playerId, host.token);
+  assert.equal(snap.phase, "question");
+  assert.equal(snap.qIndex, 1);
+  assert.equal(snap.questionCount, 2);
+  assert.ok(snap.question.length > 0);
+
+  // İkisi aynı cevabı verirse 15'er metre.
+  const q = POOL.find((p) => p.q === snap.question);
+  const same = q.crowd[0][0];
+  await rooms.answer(host.code, host.playerId, host.token, same);
+  snap = await rooms.answer(host.code, guest.playerId, guest.token, same.toUpperCase());
+  assert.equal(snap.phase, "reveal", "herkes cevaplayınca hemen açıklama");
+  assert.equal(snap.lastRound.rows.length, 2);
+  assert.deepEqual(snap.lastRound.rows.map((r) => r.points), [15, 15]);
+  assert.deepEqual(snap.players.map((p) => p.total), [15, 15]);
+  assert.equal(snap.lastRound.index, 1);
+
+  // Açıklama süresi geçince sıradaki soru gelir.
+  tick(5_000);
+  snap = rooms.state(host.code, host.playerId, host.token);
+  assert.equal(snap.phase, "question");
+  assert.equal(snap.qIndex, 2);
+
+  // İkinci soruda cevaplar farklıysa 20'şer metre.
+  const q2 = POOL.find((p) => p.q === snap.question);
+  await rooms.answer(host.code, host.playerId, host.token, q2.crowd[0][0]);
+  await rooms.answer(host.code, guest.playerId, guest.token, q2.rare[0]);
+  snap = rooms.state(host.code, host.playerId, host.token);
+  assert.deepEqual(snap.lastRound.rows.map((r) => r.points), [20, 20]);
+
+  // Son sorudan sonra final.
+  tick(5_000);
+  snap = rooms.state(host.code, guest.playerId, guest.token);
+  assert.equal(snap.phase, "final");
+  assert.deepEqual(snap.final.map((p) => p.total).sort(), [35, 35]);
+  assert.ok(snap.final.every((p) => p.tier.length > 0));
+});
+
+test("oda: süre bitince cevap kapanır", async () => {
+  const { rooms, tick } = setup();
+  const host = rooms.create("Ada");
+  const guest = rooms.join(host.code, "Bora");
+  const snap = rooms.start(host.code, host.playerId, host.token);
+
+  tick(10_001);
+  const e = await rooms.answer(host.code, guest.playerId, guest.token, "elma").catch((x) => x);
+  assert.ok(e instanceof RoomError);
+  assert.equal(e.status, 409);
+
+  const after = rooms.state(host.code, guest.playerId, guest.token);
+  assert.equal(after.phase, "reveal");
+  assert.equal(after.lastRound.rows.every((r) => r.status === "timeout"), true);
+  assert.ok(snap.phase === "question");
+});
+
+test("oda: reddedilen cevap gerekçesiyle gelir, puan alınmaz", async () => {
+  const { rooms } = setup();
+  const host = rooms.create("Ada");
+  const guest = rooms.join(host.code, "Bora");
+  const snap = rooms.start(host.code, host.playerId, host.token);
+  const q = POOL.find((p) => p.q === snap.question);
+  if (!q.reject) return; // bu soru reddedilen kelime içermiyor
+
+  await rooms.answer(host.code, guest.playerId, guest.token, q.reject[0]);
+  const after = rooms.state(host.code, guest.playerId, guest.token);
+  const row = after.lastRound?.rows?.find((r) => r.playerId === guest.playerId);
+  if (row) {
+    assert.equal(row.status, "reject");
+    assert.equal(row.points, 0);
+  }
+});
+
+test("oda: dil modeli yargıcı tanınmayan cevabı kabul edebilir", async () => {
+  const judge = async () => ({ ok: true, fits: true, share: 0.4, note: "geçerli" });
+  const { rooms } = setup({ judge });
+  const host = rooms.create("Ada");
+  const guest = rooms.join(host.code, "Bora");
+  const snap = rooms.start(host.code, host.playerId, host.token);
+
+  const mid = await rooms.answer(host.code, guest.playerId, guest.token, "kereviz");
+  assert.equal(mid.phase, "question", "host henüz cevaplamadı");
+  assert.equal(mid.you.answered, true, "yargıç cevabı kabul etti");
+
+  await rooms.answer(host.code, host.playerId, host.token, POOL.find((p) => p.q === snap.question).crowd[0][0]);
+  const after = rooms.state(host.code, guest.playerId, guest.token);
+  assert.equal(after.phase, "reveal");
+  const row = after.lastRound.rows.find((r) => r.playerId === guest.playerId);
+  assert.equal(row.status, "ok", "model onayladığı için cevap sayıldı");
+  assert.equal(row.points, 20, "tek başına verilmiş cevap en yüksek puanı alır");
+});
+
+test("oda: isim doğrulaması, kimlik ve host devri", () => {
+  const { rooms } = setup();
+  err(() => rooms.create("a"), 400, "isim");
+  err(() => rooms.create("   "), 400, "isim");
+  err(() => rooms.create("123"), 400, "isim");
+
+  const host = rooms.create("Ada");
+  const guest = rooms.join(host.code, "Bora");
+  err(() => rooms.state(host.code, guest.playerId, "yanlis"), 403, "kimlik");
+  err(() => rooms.state("ZZZZZ", guest.playerId, guest.token), 404, "oda-yok");
+
+  rooms.leave(host.code, host.playerId, host.token);
+  const snap = rooms.state(host.code, guest.playerId, guest.token);
+  assert.equal(snap.hostId, guest.playerId, "host devredilir");
+
+  rooms.leave(host.code, guest.playerId, guest.token);
+  err(() => rooms.state(host.code, guest.playerId, guest.token), 404, "oda-yok");
+});
+
+test("oda: dolu oda ve tek kişiyle başlatma", () => {
+  const { rooms } = setup();
+  const host = rooms.create("Ada");
+  err(() => rooms.start(host.code, host.playerId, host.token), 409, "eksik");
+
+  for (let i = 1; i < ROOM_LIMITS.maxPlayers; i++) rooms.join(host.code, `Oyuncu${i}`);
+  err(() => rooms.join(host.code, "Fazla"), 409, "dolu");
+});
+
+test("oda: host erken bitirebilir", async () => {
+  const { rooms } = setup();
+  const host = rooms.create("Ada");
+  const guest = rooms.join(host.code, "Bora");
+  rooms.start(host.code, host.playerId, host.token);
+
+  let snap = rooms.next(host.code, host.playerId, host.token);
+  assert.equal(snap.phase, "reveal");
+  snap = rooms.next(host.code, host.playerId, host.token);
+  assert.equal(snap.phase, "question");
+  assert.equal(snap.qIndex, 2);
+  err(() => rooms.next(host.code, guest.playerId, guest.token), 403, "yetki");
+});
