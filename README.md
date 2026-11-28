@@ -8,8 +8,8 @@ oyunun kodu, görseli veya sorusu kullanılmadı.
 
 Tur: 200 soruluk havuzdan 5 soru, soru başına 30 saniye. 50 metrede sürüden kaçarsın, 80 metrede Kara Koyun olursun.
 
-Puanlama beşlik basamaklarla anlatılır: **20 → 15 → 10 → 5 → 0**. Sürünün %2'si aynı cevabı
-verdiyse 20 m, %8'i verdiyse 10 m, %18'i verdiyse 0 m. Böylece turda en çok ~99 m toplanabilir ve
+Puanlama birer metrelik kademelerle anlatılır: **20 m'den başlar, metre metre düşer**. Sürünün
+%5'i aynı cevabı verdiyse 15 m, %12'si verdiyse 8 m, %20'si verdiyse 0 m. Böylece turda en çok ~99 m toplanabilir ve
 80 m'lik Kara Koyun eşiği ulaşılabilir kalır. Sürünün listesinde olmayan ama soruya uyan cevap 10 m
 sayılır; "listede yok" diye cevap boşa gitmez. Başka bir sorunun cevabı (ör. "Bir kuruyemiş söyle"
 sorusuna "zürafa") tanınır ve reddedilir: cevap sayılmaz, süre işlemeye devam eder.

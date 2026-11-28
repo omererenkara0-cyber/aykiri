@@ -4,7 +4,7 @@
 // fazına göre ekranı çizer ve host eylemlerini gönderir. Kimlik sekme başına (sessionStorage)
 // saklanır: sayfa yenilenirse aynı oyuncu olarak devam edilir, yeni sekme temiz başlar.
 
-import { tierOf, metersText } from "./core.js?v=7";
+import { tierOf, metersText } from "./core.js?v=8";
 
 // Oda API'si: site kendi sunucusundaysa aynı köken, statik barındırmadaysa uzak sunucu.
 const REMOTE_BASE = "https://aykiri-7zu1.onrender.com";

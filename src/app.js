@@ -2,9 +2,9 @@ import {
   matchAnswer, metersForMatch, metersForShare, crowdLine, tierOf, metersText, missingTo,
   buildAnswerIndex, HERD_ESCAPE, BLACK_SHEEP,
 } from "./core.js";
-import { POOL, randomQuestions, QUESTIONS_PER_GAME } from "./questions.js?v=7";
-import { Scene } from "./scene.js?v=7";
-import { initRooms, inviteCodeFromUrl, roomsAvailable } from "./room-ui.js?v=7";
+import { POOL, randomQuestions, QUESTIONS_PER_GAME } from "./questions.js?v=8";
+import { Scene } from "./scene.js?v=8";
+import { initRooms, inviteCodeFromUrl, roomsAvailable } from "./room-ui.js?v=8";
 
 const $ = (id) => document.getElementById(id);
 const QN = QUESTIONS_PER_GAME;

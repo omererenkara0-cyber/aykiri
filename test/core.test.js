@@ -166,13 +166,19 @@ test("metersForShare: kalabalık cevap 0 m, nadir cevap tavana yakın", () => {
   }
 });
 
-test("puanlar beşlik basamaklarda kalır", () => {
-  const allowed = new Set([0, 5, 10, 15, 20]);
+test("puanlar birer metrelik kademelerde tam sayı", () => {
+  let prev = Infinity;
   for (let s = 0; s <= 100; s += 0.5) {
     const m = metersForShare(s);
-    assert.ok(allowed.has(m), `${s}% pay için ${m} m beşlik basamak değil`);
+    assert.ok(Number.isInteger(m), `${s}% pay için ${m} tam sayı değil`);
+    assert.ok(m >= 0 && m <= MAX_PER_QUESTION, `${s}% pay için ${m} aralık dışı`);
+    assert.ok(m <= prev, `${s}% pay için ${m} m, önceki ${prev} m'den büyük`);
+    prev = m;
   }
-  assert.ok(allowed.has(NOVEL_METERS));
+  assert.equal(metersForShare(0), 20);
+  assert.equal(metersForShare(5), 15);
+  assert.equal(metersForShare(19), 1);
+  assert.equal(metersForShare(20), 0);
 });
 
 test("tierOf: eşikler 0 / 20 / 50 / 80", () => {

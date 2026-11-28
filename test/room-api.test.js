@@ -73,7 +73,7 @@ test("oda API: kur, katıl, oyna, final", async (t) => {
     assert.equal(a2.body.phase, "reveal", "iki cevap gelince açıklama başlar");
     assert.equal(a2.body.lastRound.index, i);
     assert.equal(a2.body.lastRound.rows.length, 2);
-    assert.deepEqual(a2.body.lastRound.rows.map((r) => r.points), [15, 15]);
+    assert.deepEqual(a2.body.lastRound.rows.map((r) => r.points), [19, 19]);
 
     if (i < 5) {
       await sleep(450);
@@ -87,7 +87,7 @@ test("oda API: kur, katıl, oyna, final", async (t) => {
   const final = await state(app, code, guest.body);
   assert.equal(final.body.phase, "final");
   assert.equal(final.body.final.length, 2);
-  assert.equal(final.body.final[0].total, 75);
+  assert.equal(final.body.final[0].total, 95);
   assert.ok(final.body.final[0].tier.length > 0);
 });
 

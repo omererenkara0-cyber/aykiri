@@ -8,7 +8,7 @@
 // Puanlama odadaki gerçek oyunculara göre: aynı cevabı veren kaç kişi varsa o kadar az metre.
 
 import { randomInt, randomBytes, randomUUID } from "node:crypto";
-import { buildAnswerIndex, matchAnswer, norm, tierOf } from "./core.js";
+import { MAX_PER_QUESTION, buildAnswerIndex, matchAnswer, norm, tierOf } from "./core.js";
 import { POOL, QUESTIONS_PER_GAME, randomQuestions } from "./questions.js";
 
 export const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"; // I, O, 0, 1 yok
@@ -27,11 +27,11 @@ export const ROOM_LIMITS = {
 /** Sürünün listesinde olmayan ama soruya uyan cevap; tek kişiye yakın sayılır. */
 export const NOVEL_POINTS = 10;
 
-/** Aynı cevabı veren oyuncu sayısı → kazanılan metre. */
+/** Aynı cevabı veren oyuncu sayısı → kazanılan metre (birer metrelik kademeler). */
 export function pointsFor(count) {
-  const table = [20, 15, 15, 10, 10, 5, 5, 5];
-  if (count <= 0) return 0;
-  return count < table.length ? table[count - 1] : 5;
+  const n = Math.floor(Number(count) || 0);
+  if (n <= 0) return 0;
+  return Math.max(0, MAX_PER_QUESTION + 1 - n);
 }
 
 export class RoomError extends Error {

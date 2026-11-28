@@ -44,9 +44,11 @@ const err = (fn, status, code) => {
 };
 
 test("oda: puan tablosu", () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(pointsFor), [20, 15, 15, 10, 10, 5, 5, 5]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(pointsFor), [20, 19, 18, 17, 16, 15, 14, 13]);
   assert.equal(pointsFor(0), 0);
-  for (let n = 1; n <= 30; n += 1) assert.equal(pointsFor(n) % 5, 0, `${n} kişide ${pointsFor(n)} m`);
+  for (let n = 1; n <= 20; n += 1) assert.equal(pointsFor(n), 21 - n, `${n} kişide ${pointsFor(n)} m`);
+  assert.equal(pointsFor(21), 0);
+  assert.equal(pointsFor(40), 0);
 });
 
 test("oda: oda kodu okunaklı harflerden oluşur", () => {
@@ -65,7 +67,7 @@ test("oda: aynı cevabı verenler puanı paylaşır", () => {
     ["c", { kind: "ok", key: "dut", word: "dut", text: "dut" }],
   ]);
   const rows = scoreRound(players, answers);
-  assert.deepEqual(rows.map((r) => [r.name, r.points, r.group]), [["Cem", 20, 1], ["Ada", 15, 2], ["Bora", 15, 2]]);
+  assert.deepEqual(rows.map((r) => [r.name, r.points, r.group]), [["Cem", 20, 1], ["Ada", 19, 2], ["Bora", 19, 2]]);
 });
 
 test("oda: cevapsız 0 alır, listede olmayan cevap küçük pay alır, reddedilen 0", () => {
@@ -102,15 +104,15 @@ test("oda: kur, katıl, cevapla, açıklama ve final", async () => {
   assert.equal(snap.questionCount, 2);
   assert.ok(snap.question.length > 0);
 
-  // İkisi aynı cevabı verirse 15'er metre.
+  // İkisi aynı cevabı verirse 19'ar metre.
   const q = POOL.find((p) => p.q === snap.question);
   const same = q.crowd[0][0];
   await rooms.answer(host.code, host.playerId, host.token, same);
   snap = await rooms.answer(host.code, guest.playerId, guest.token, same.toUpperCase());
   assert.equal(snap.phase, "reveal", "herkes cevaplayınca hemen açıklama");
   assert.equal(snap.lastRound.rows.length, 2);
-  assert.deepEqual(snap.lastRound.rows.map((r) => r.points), [15, 15]);
-  assert.deepEqual(snap.players.map((p) => p.total), [15, 15]);
+  assert.deepEqual(snap.lastRound.rows.map((r) => r.points), [19, 19]);
+  assert.deepEqual(snap.players.map((p) => p.total), [19, 19]);
   assert.equal(snap.lastRound.index, 1);
 
   // Açıklama süresi geçince sıradaki soru gelir.
@@ -130,7 +132,7 @@ test("oda: kur, katıl, cevapla, açıklama ve final", async () => {
   tick(5_000);
   snap = rooms.state(host.code, guest.playerId, guest.token);
   assert.equal(snap.phase, "final");
-  assert.deepEqual(snap.final.map((p) => p.total).sort(), [35, 35]);
+  assert.deepEqual(snap.final.map((p) => p.total).sort(), [39, 39]);
   assert.ok(snap.final.every((p) => p.tier.length > 0));
 });
 

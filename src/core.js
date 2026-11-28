@@ -206,14 +206,13 @@ export function matchAnswer(raw, q, opts = {}) {
 
 /**
  * Kalabalık payı (%) → kazanılan metre.
- * Beşlik basamaklar: 20 → 15 → 10 → 5 → 0. Pay %20'ye yaklaştıkça bir basamak düşer,
- * böylece ekranda 12, 17 gibi kesirli hissettiren sayılar çıkmaz.
+ * Birer metrelik kademeler: 20 m'den başlar, pay %20'ye yaklaştıkça metre metre düşer.
+ * Tam sayı döner; böylece ekranda 16.5 gibi kesirli metre çıkmaz.
  */
 export function metersForShare(share, max = MAX_PER_QUESTION) {
   const s = Math.max(0, Math.min(100, Number(share) || 0));
   const u = 1 - Math.min(1, s / 20);
-  const step = Math.max(1, Math.round(max / 4));
-  return Math.min(max, Math.max(0, Math.round((max * u) / step) * step));
+  return Math.min(max, Math.max(0, Math.round(max * u)));
 }
 
 /** Sürünün ne kadarının aynı cevabı verdiğini anlatan cümle. */
