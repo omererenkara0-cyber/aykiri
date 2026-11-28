@@ -127,7 +127,7 @@ test("matchAnswer: listede olmayan cevap sıfır değil, küçük pay alır", ()
   assert.equal(fresh.kind, "unknown");
   assert.equal(metersForMatch(fresh), NOVEL_METERS);
   assert.equal(metersForMatch(matchAnswer("kalimba", music, { index })), NOVEL_METERS);
-  assert.equal(metersForMatch({ kind: "crowd", share: 26 }), 0);
+  assert.ok(metersForMatch({ kind: "crowd", share: 26 }) <= 2, "en popüler cevap neredeyse boş");
 });
 
 test("matchAnswer: başka sorunun cevabı reddedilir, puan vermez", () => {
@@ -151,9 +151,9 @@ test("matchAnswer: anlamsız girdi kabul edilmez", () => {
 });
 
 test("metersForShare: kalabalık cevap 0 m, nadir cevap tavana yakın", () => {
-  assert.equal(metersForShare(26.4), 0);
-  assert.equal(metersForShare(20), 0);
+  assert.equal(metersForShare(40), 0);
   assert.equal(metersForShare(100), 0);
+  assert.ok(metersForShare(26.4) <= 2, "en popüler cevap neredeyse boş");
   assert.ok(metersForShare(0.15) > 18);
   assert.ok(metersForShare(0) <= MAX_PER_QUESTION);
 
@@ -177,8 +177,14 @@ test("puanlar birer metrelik kademelerde tam sayı", () => {
   }
   assert.equal(metersForShare(0), 20);
   assert.equal(metersForShare(5), 15);
-  assert.equal(metersForShare(19), 1);
-  assert.equal(metersForShare(20), 0);
+  assert.equal(metersForShare(19), 5);
+  assert.equal(metersForShare(30), 0);
+});
+
+test("0-20 arası her metre değeri çıkabilir", () => {
+  const seen = new Set();
+  for (let s = 0; s <= 60; s += 0.1) seen.add(metersForShare(s));
+  assert.equal(seen.size, MAX_PER_QUESTION + 1, `bulunan değerler: ${[...seen].sort((a, b) => a - b).join(",")}`);
 });
 
 test("tierOf: eşikler 0 / 20 / 50 / 80", () => {

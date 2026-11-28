@@ -204,14 +204,17 @@ export function matchAnswer(raw, q, opts = {}) {
   return { kind: "unknown", word: titled(raw), reason: "Sürü bu cevabı tanımıyor." };
 }
 
+const CROWD_FULL = 28;  // bu paya ulaşan cevap 0 m
+const CROWD_CURVE = 0.8; // eğri: orta banttaki cevaplar 0-20 arasını eşit doldursun
+
 /**
  * Kalabalık payı (%) → kazanılan metre.
- * Birer metrelik kademeler: 20 m'den başlar, pay %20'ye yaklaştıkça metre metre düşer.
- * Tam sayı döner; böylece ekranda 16.5 gibi kesirli metre çıkmaz.
+ * 0-20 arası her tam sayı çıkabilir: %1 → 19, %5 → 15, %9 → 12, %18 → 6, %28 ve üstü → 0.
+ * Eğri sayesinde %20'yi geçen cevaplar hep 0'a çakılmaz, orta bant da boş kalmaz.
  */
 export function metersForShare(share, max = MAX_PER_QUESTION) {
   const s = Math.max(0, Math.min(100, Number(share) || 0));
-  const u = 1 - Math.min(1, s / 20);
+  const u = 1 - Math.pow(Math.min(1, s / CROWD_FULL), CROWD_CURVE);
   return Math.min(max, Math.max(0, Math.round(max * u)));
 }
 
