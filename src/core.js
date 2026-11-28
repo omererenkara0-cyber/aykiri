@@ -206,13 +206,14 @@ export function matchAnswer(raw, q, opts = {}) {
 
 /**
  * Kalabalık payı (%) → kazanılan metre.
- * Doğrusal ve anlaşılır: pay %20 ise 0 m, pay %8 ise 12 m, pay %1 ise 19 m.
- * Böylece en nadir cevap 20 m'ye yaklaşır ve 5 soruluk turda Kara Koyun (80 m) ulaşılabilir kalır.
+ * Beşlik basamaklar: 20 → 15 → 10 → 5 → 0. Pay %20'ye yaklaştıkça bir basamak düşer,
+ * böylece ekranda 12, 17 gibi kesirli hissettiren sayılar çıkmaz.
  */
 export function metersForShare(share, max = MAX_PER_QUESTION) {
   const s = Math.max(0, Math.min(100, Number(share) || 0));
   const u = 1 - Math.min(1, s / 20);
-  return Math.round(max * u * 10) / 10;
+  const step = Math.max(1, Math.round(max / 4));
+  return Math.min(max, Math.max(0, Math.round((max * u) / step) * step));
 }
 
 /** Sürünün ne kadarının aynı cevabı verdiğini anlatan cümle. */
@@ -225,7 +226,7 @@ export function crowdLine(share) {
 }
 
 /** Listede olmayan ama geçerli cevap: sürü tanımadı, oyuncu yine de aykırı sayılır. */
-export const NOVEL_METERS = 8;
+export const NOVEL_METERS = 10;
 /**
  * Eşleşme sonucu → tam sayı metre. Sürünün listesinde olmayan ama soruya uyan cevap
  * sıfır değil küçük pay alır; başka bir sorunun cevabı ise reddedilir (0 m).

@@ -44,7 +44,7 @@ const err = (fn, status, code) => {
 };
 
 test("oda: puan tablosu", () => {
-  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(pointsFor), [20, 15, 11, 8, 6, 5, 4, 3]);
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(pointsFor), [20, 15, 15, 10, 10, 5, 5, 5]);
   assert.equal(pointsFor(0), 0);
 });
 

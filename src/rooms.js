@@ -25,13 +25,13 @@ export const ROOM_LIMITS = {
 };
 
 /** Sürünün listesinde olmayan ama soruya uyan cevap; tek kişiye yakın sayılır. */
-export const NOVEL_POINTS = 12;
+export const NOVEL_POINTS = 10;
 
 /** Aynı cevabı veren oyuncu sayısı → kazanılan metre. */
 export function pointsFor(count) {
-  const table = [20, 15, 11, 8, 6, 5, 4];
+  const table = [20, 15, 15, 10, 10, 5, 5, 5];
   if (count <= 0) return 0;
-  return count <= table.length ? table[count - 1] : 3;
+  return count < table.length ? table[count - 1] : 5;
 }
 
 export class RoomError extends Error {
