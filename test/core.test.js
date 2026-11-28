@@ -166,6 +166,15 @@ test("metersForShare: kalabalık cevap 0 m, nadir cevap tavana yakın", () => {
   }
 });
 
+test("puanlar beşlik basamaklarda kalır", () => {
+  const allowed = new Set([0, 5, 10, 15, 20]);
+  for (let s = 0; s <= 100; s += 0.5) {
+    const m = metersForShare(s);
+    assert.ok(allowed.has(m), `${s}% pay için ${m} m beşlik basamak değil`);
+  }
+  assert.ok(allowed.has(NOVEL_METERS));
+});
+
 test("tierOf: eşikler 0 / 20 / 50 / 80", () => {
   assert.equal(tierOf(0).key, "herd");
   assert.equal(tierOf(19.9).key, "herd");

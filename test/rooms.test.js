@@ -46,6 +46,7 @@ const err = (fn, status, code) => {
 test("oda: puan tablosu", () => {
   assert.deepEqual([1, 2, 3, 4, 5, 6, 7, 8].map(pointsFor), [20, 15, 15, 10, 10, 5, 5, 5]);
   assert.equal(pointsFor(0), 0);
+  for (let n = 1; n <= 30; n += 1) assert.equal(pointsFor(n) % 5, 0, `${n} kişide ${pointsFor(n)} m`);
 });
 
 test("oda: oda kodu okunaklı harflerden oluşur", () => {
